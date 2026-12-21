@@ -1,0 +1,255 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (defaults to v<version from package.json>)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Resolve and validate the release version/tag
+  # ---------------------------------------------------------------------------
+  prepare:
+    name: Prepare release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Resolve version and tag
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="v${VERSION}"
+          fi
+
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v${TAG}" ;;
+          esac
+
+          if [ "$TAG" != "v${VERSION}" ]; then
+            echo "::error::Tag '${TAG}' does not match package.json version '${VERSION}' (expected 'v${VERSION}'). Bump package.json first or use the matching tag."
+            exit 1
+          fi
+
+          PRERELEASE=false
+          case "$VERSION" in
+            *-*) PRERELEASE=true ;;
+          esac
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Releasing DownTube ${TAG} (prerelease: ${PRERELEASE})"
+
+  # ---------------------------------------------------------------------------
+  # 2. Build installers on each supported platform
+  #    Supported: Windows (NSIS) and Linux (AppImage + deb).
+  #    macOS is not supported by the current dependency/bootstrap layer.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-latest
+            artifact: windows-installer
+          - platform: Linux
+            os: ubuntu-latest
+            artifact: linux-packages
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install Linux packaging dependencies
+        if: matrix.platform == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools rpm fakeroot dpkg
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build renderer and installers
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: npm run build -- --publish never
+
+      - name: Verify build artifacts
+        run: |
+          set -euo pipefail
+          echo "Artifacts in release/:"
+          ls -lh release
+          if [ "${{ matrix.platform }}" = "Windows" ]; then
+            test -n "$(find release -maxdepth 1 -name '*.exe' -print -quit)" || { echo "::error::Windows installer not found"; exit 1; }
+          else
+            test -n "$(find release -maxdepth 1 -name '*.AppImage' -print -quit)" || { echo "::error::Linux AppImage not found"; exit 1; }
+            test -n "$(find release -maxdepth 1 -name '*.deb' -print -quit)" || { echo "::error::Linux .deb package not found"; exit 1; }
+          fi
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+            release/*.blockmap
+
+  # ---------------------------------------------------------------------------
+  # 3. Publish a GitHub Release with the version tag and all assets
+  # ---------------------------------------------------------------------------
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > SHA256SUMS.txt
+          while IFS= read -r file; do
+            sha256sum "$file" >> SHA256SUMS.txt
+          done < <(find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \) -printf '%f\n' | sort)
+          if [ ! -s SHA256SUMS.txt ]; then
+            echo "::error::No release assets were downloaded"
+            exit 1
+          fi
+          cat SHA256SUMS.txt
+
+      - name: Generate release notes
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## DownTube ${TAG}"
+            echo ""
+            echo "Desktop YouTube video & playlist downloader — version ${VERSION}."
+            echo ""
+            echo "### 📦 Downloads"
+            echo ""
+            echo "| Platform | Asset | Description |"
+            echo "| --- | --- | --- |"
+            while IFS= read -r file; do
+              name="$(basename "$file")"
+              case "$name" in
+                *.exe) platform="Windows (x64)"; desc="NSIS installer" ;;
+                *.AppImage) platform="Linux (x64)"; desc="Portable AppImage" ;;
+                *.deb) platform="Linux (x64)"; desc="Debian / Ubuntu package" ;;
+                *) continue ;;
+              esac
+              echo "| ${platform} | \`${name}\` | ${desc} |"
+            done < <(find artifacts -maxdepth 1 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \) | sort)
+            echo ""
+            echo "### ✅ Verification"
+            echo ""
+            echo "SHA-256 checksums for every asset are attached as \`SHA256SUMS.txt\`."
+            echo ""
+            echo "### 📝 Notes"
+            echo ""
+            echo "- On first launch, yt-dlp and FFmpeg are downloaded automatically — keep an internet connection available."
+            echo "- Windows builds are unsigned, so SmartScreen may show a warning (More info → Run anyway)."
+            echo "- Linux AppImage: \`chmod +x DownTube-*.AppImage && ./DownTube-*.AppImage\`."
+            echo "- Linux DEB: \`sudo apt install ./DownTube-*.deb\`."
+            echo "- Documentation: https://github.com/${REPO}#readme"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists — updating it."
+            gh release edit "$TAG" --title "DownTube ${TAG}" --notes-file release-notes.md "${ARGS[@]}"
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --title "DownTube ${TAG}" \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA" \
+              "${ARGS[@]}"
+          fi
+
+          echo "Release URL:" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json url -q .url >> "$GITHUB_STEP_SUMMARY"
