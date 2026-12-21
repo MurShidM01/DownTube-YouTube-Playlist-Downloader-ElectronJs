@@ -9,6 +9,8 @@ const { broadcast } = require('../../utils/broadcast');
 const activeConversions = new Map();
 const conversionProcesses = new Map();
 
+const { normalizeMp3Bitrate } = require('./audioBitrates');
+
 const audioPresets = {
     mp3: ['-codec:a', 'libmp3lame'],
     m4a: ['-codec:a', 'aac'],
@@ -16,8 +18,11 @@ const audioPresets = {
 };
 
 function buildBitrateArgs(format, bitrateKbps) {
-    if (!bitrateKbps || Number.isNaN(bitrateKbps)) return [];
     if (format === 'wav') return [];
+    if (format === 'mp3') {
+        return ['-b:a', `${normalizeMp3Bitrate(bitrateKbps)}k`];
+    }
+    if (!bitrateKbps || Number.isNaN(Number(bitrateKbps))) return [];
     const target = `${Math.max(32, Math.min(512, Number(bitrateKbps)))}k`;
     return ['-b:a', target];
 }
@@ -48,16 +53,23 @@ function parseProgressTime(text) {
     return (hours * 3600) + (minutes * 60) + seconds;
 }
 
-async function probeDuration(ffmpegPath, inputPath) {
+function probeDuration(ffmpegPath, inputPath) {
     return new Promise((resolve) => {
-        const child = spawn(ffmpegPath, ['-hide_banner', '-i', inputPath], { stdio: ['ignore', 'ignore', 'pipe'] });
+        let child;
+        try {
+            child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', inputPath], {
+                stdio: ['ignore', 'ignore', 'pipe'],
+                windowsHide: true
+            });
+        } catch {
+            resolve(null);
+            return;
+        }
         let stderr = '';
         child.stderr.on('data', (data) => {
             stderr += data?.toString?.() || '';
         });
-        child.on('close', () => {
-            resolve(parseDuration(stderr));
-        });
+        child.on('close', () => resolve(parseDuration(stderr)));
         child.on('error', () => resolve(null));
     });
 }
@@ -77,30 +89,44 @@ function buildOutputPath(outputDir, inputPath, format) {
 }
 
 function updateConversion(id, patch) {
-    if (!activeConversions.has(id)) return;
+    if (!id || !activeConversions.has(id)) return;
     const current = activeConversions.get(id);
     const next = { ...current, ...patch };
     activeConversions.set(id, next);
     broadcast('convert-progress', next);
 }
 
-async function convertOne({ id, inputPath, outputDir, format, bitrateKbps }) {
-    return new Promise(async (resolve, reject) => {
-        const ffmpegPath = findExecutable(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-        if (!ffmpegPath) {
-            return reject(new Error('FFmpeg is not available.'));
+async function convertOne({ id, inputPath, outputDir, outputPath: explicitOutputPath, format = 'mp3', bitrateKbps }) {
+    const ffmpegPath = findExecutable(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+    if (!ffmpegPath) {
+        throw new Error('FFmpeg is not available.');
+    }
+
+    const normalizedFormat = String(format || 'mp3').toLowerCase();
+    if (!audioPresets[normalizedFormat]) {
+        throw new Error(`Unsupported audio format: ${format}`);
+    }
+
+    const outputPath = explicitOutputPath || buildOutputPath(outputDir, inputPath, normalizedFormat);
+    try { fs.mkdirSync(path.dirname(outputPath), { recursive: true }); } catch {}
+
+    const duration = await probeDuration(ffmpegPath, inputPath);
+    const audioArgs = audioPresets[normalizedFormat];
+    const bitrateArgs = buildBitrateArgs(normalizedFormat, bitrateKbps);
+    const args = ['-y', '-nostdin', '-i', inputPath, '-vn', ...audioArgs, ...bitrateArgs, outputPath];
+
+    updateConversion(id, { outputPath, phase: 'converting', indeterminate: !duration });
+
+    return new Promise((resolve, reject) => {
+        let child;
+        try {
+            child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+        } catch (error) {
+            reject(new Error(`Failed to start ffmpeg: ${error.message}`));
+            return;
         }
-
-        const outputPath = buildOutputPath(outputDir, inputPath, format);
-        const duration = await probeDuration(ffmpegPath, inputPath);
-        const audioArgs = audioPresets[format] || audioPresets.mp3;
-        const bitrateArgs = buildBitrateArgs(format, bitrateKbps);
-        const args = ['-y', '-i', inputPath, '-vn', ...audioArgs, ...bitrateArgs, outputPath];
-
-        updateConversion(id, { outputPath, phase: 'converting', indeterminate: !duration });
-
-        const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-        conversionProcesses.set(id, child);
+        conversionProcesses.set(id || outputPath, child);
+        let settled = false;
 
         child.stderr.on('data', (data) => {
             const text = data?.toString?.() || '';
@@ -111,17 +137,20 @@ async function convertOne({ id, inputPath, outputDir, format, bitrateKbps }) {
             }
         });
 
-        child.on('error', (err) => {
-            conversionProcesses.delete(id);
-            reject(new Error(`Failed to start ffmpeg: ${err.message}`));
-        });
+        const finish = (err, result) => {
+            if (settled) return;
+            settled = true;
+            conversionProcesses.delete(id || outputPath);
+            if (err) reject(err);
+            else resolve(result);
+        };
 
+        child.on('error', (err) => finish(new Error(`Failed to start ffmpeg: ${err.message}`)));
         child.on('close', (code) => {
-            conversionProcesses.delete(id);
             if (code === 0) {
-                resolve({ outputPath });
+                finish(null, { outputPath });
             } else {
-                reject(new Error('Conversion failed.'));
+                finish(new Error('Conversion failed.'));
             }
         });
     });
@@ -143,11 +172,18 @@ async function startConversion(args) {
         const outDir = args.outputDir || settings.defaultOutputDir || getDefaultOutputDir();
         await ErrorHandler.validateOutputDirectory(outDir);
 
-        const format = (args.format || 'mp3').toLowerCase();
+        const format = String(args.format || 'mp3').toLowerCase();
+        if (!audioPresets[format]) {
+            throw ErrorHandler.createError(
+                ErrorHandler.errorTypes.VALIDATION,
+                `Unsupported audio format: ${format}`,
+                { format },
+                true
+            );
+        }
         const bitrateKbps = Number(args.bitrateKbps) || null;
         const total = files.length;
 
-        // Run conversions asynchronously so IPC returns immediately.
         setImmediate(async () => {
             for (const inputPath of files) {
                 if (!fs.existsSync(inputPath)) {
@@ -198,5 +234,6 @@ async function startConversion(args) {
 
 module.exports = {
     startConversion,
-    getActiveConversions
+    getActiveConversions,
+    convertOne
 };
