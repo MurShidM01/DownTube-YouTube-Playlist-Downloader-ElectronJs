@@ -6,7 +6,17 @@ const defaultSettings = {
   font: 'Inter',
   defaultOutputDir: '',
   maxConcurrent: 3,
-  cookiesPath: ''
+  cookiesPath: '',
+  cookiesFromBrowser: '',
+  proxy: {
+    enabled: false,
+    scheme: 'http',
+    host: '',
+    port: '',
+    auth: false,
+    username: '',
+    password: ''
+  }
 };
 
 export function useSettings() {

@@ -41,23 +41,29 @@ export function useConversions() {
   useEffect(() => {
     refresh();
 
-    downTube.onConvertProgress((payload) => {
-      upsertActive(payload);
-    });
+    const unsubs = [
+      downTube.onConvertProgress((payload) => {
+        upsertActive(payload);
+      }),
 
-    downTube.onConvertComplete((payload) => {
-      setActive((prev) => prev.filter((item) => item.id !== payload?.id));
-      if (payload?.outputPath) {
-        setRecent((prev) => [
-          { ...payload, title: displayNameFromPath(payload.outputPath) },
-          ...prev
-        ].slice(0, 25));
-      }
-    });
+      downTube.onConvertComplete((payload) => {
+        setActive((prev) => prev.filter((item) => item.id !== payload?.id));
+        if (payload?.outputPath) {
+          setRecent((prev) => [
+            { ...payload, title: displayNameFromPath(payload.outputPath) },
+            ...prev
+          ].slice(0, 25));
+        }
+      }),
 
-    downTube.onConvertError((payload) => {
-      setActive((prev) => prev.filter((item) => item.id !== payload?.id));
-    });
+      downTube.onConvertError((payload) => {
+        setActive((prev) => prev.filter((item) => item.id !== payload?.id));
+      })
+    ];
+
+    return () => {
+      unsubs.forEach((fn) => typeof fn === 'function' && fn());
+    };
   }, [refresh, upsertActive]);
 
   return { active, recent, refresh };

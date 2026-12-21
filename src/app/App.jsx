@@ -32,10 +32,27 @@ export default function App() {
   const [page, setPage] = useState('home');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [appMode, setAppMode] = useState({ offline: false, converterOnly: false, ffmpegAvailable: false });
+  const [incomingLink, setIncomingLink] = useState(null);
   const { settings, saveSettings } = useSettings();
   const { toasts, push } = useToasts();
+  const [activeCount, setActiveCount] = useState(0);
 
   const ActivePage = useMemo(() => pages[page] || Home, [page]);
+
+  // Track the number of active downloads for the nav badge
+  useEffect(() => {
+    const refreshCount = async () => {
+      try {
+        const items = await downTube.getActiveDownloads();
+        setActiveCount(Array.isArray(items) ? items.length : 0);
+      } catch {
+        // ignore
+      }
+    };
+    refreshCount();
+    const timer = setInterval(refreshCount, 2000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!settings) return;
@@ -47,36 +64,75 @@ export default function App() {
   }, [settings]);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
       try {
         const result = await downTube.checkForUpdates();
-        if (result?.ok && result?.hasUpdate) {
+        if (mounted && result?.ok && result?.hasUpdate) {
           setUpdateInfo(result.updateInfo);
         }
       } catch {
         // ignore
       }
     })();
+    const unsubscribe = downTube.onUpdateAvailable?.((info) => {
+      if (info?.latestVersion) setUpdateInfo(info);
+    });
+    return () => {
+      mounted = false;
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
       try {
         const mode = await downTube.getAppMode();
-        if (mode) setAppMode(mode);
+        if (mounted && mode) setAppMode(mode);
       } catch {
         // ignore
       }
     })();
-    downTube.onAppMode((mode) => {
+    const unsubscribe = downTube.onAppMode((mode) => {
       if (mode) setAppMode(mode);
     });
+    return () => {
+      mounted = false;
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = downTube.onDeepLink((payload) => {
+      if (!payload?.url) return;
+      setIncomingLink({
+        ...payload,
+        receivedAt: Date.now()
+      });
+      setPage('home');
+      push('Link received from browser');
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [push]);
+
+  useEffect(() => {
+    const unsubscribe = downTube.onError((payload) => {
+      if (payload?.message) push(payload.message, 'error');
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [push]);
 
   const converterOnly = !!appMode?.converterOnly;
   const offline = !!appMode?.offline;
-  const disabledPages = converterOnly ? ['home', 'downloads', 'settings'] : [];
-  const isLocked = converterOnly && page !== 'converter';
+  // Settings must always be accessible — user needs to configure proxy
+  // when offline to restore internet connectivity.
+  const disabledPages = converterOnly ? ['home', 'downloads'] : [];
+  const isLocked = converterOnly && page !== 'converter' && page !== 'settings';
 
   return (
     <div className="app-shell">
@@ -106,6 +162,7 @@ export default function App() {
                 notify={push}
                 updateInfo={updateInfo}
                 onNavigate={setPage}
+                incomingLink={incomingLink}
               />
             </div>
             {isLocked ? (
@@ -121,7 +178,7 @@ export default function App() {
           </div>
         </div>
       </div>
-      <MobileNav active={page} onChange={setPage} disabledIds={disabledPages} />
+      <MobileNav active={page} onChange={setPage} disabledIds={disabledPages} badge={activeCount} />
       <ToastStack toasts={toasts} />
     </div>
   );

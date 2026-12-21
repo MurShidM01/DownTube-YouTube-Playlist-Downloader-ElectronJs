@@ -54,11 +54,26 @@ export function useDownloads() {
   useEffect(() => {
     refresh();
 
-    downTube.onProgress((payload) => {
-      upsertActive(payload);
-    });
-    downTube.onItemComplete(() => refresh());
-    downTube.onError(() => refresh());
+    const unsubs = [
+      downTube.onProgress((payload) => {
+        upsertActive(payload);
+      }),
+      downTube.onPaused((payload) => {
+        if (!payload?.id) return;
+        upsertActive({ ...payload, paused: true });
+      }),
+      downTube.onResumed((payload) => {
+        if (!payload?.id) return;
+        upsertActive({ ...payload, paused: false });
+      }),
+      downTube.onItemComplete(() => refresh()),
+      downTube.onDone(() => refresh()),
+      downTube.onError(() => refresh())
+    ];
+
+    return () => {
+      unsubs.forEach(fn => typeof fn === 'function' && fn());
+    };
   }, [refresh, upsertActive]);
 
   return { active, history, refresh };

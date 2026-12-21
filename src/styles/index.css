@@ -9,13 +9,16 @@
     --surface: #ffffff;
     --surface-soft: #f9f5f6;
     --border: #ead9de;
+    --border-strong: #ddc4cb;
     --text: #1f2937;
     --muted: #6b7280;
     --brand: #e25563;
     --brand-strong: #d13b4b;
     --accent: #42b883;
     --accent-strong: #2fa26f;
-    --shadow: none;
+    --danger: #dc2626;
+    --warning: #d97706;
+    --ring: rgba(226, 85, 99, 0.22);
     --titlebar-height: 64px;
   }
 
@@ -25,13 +28,16 @@
     --surface: #151b26;
     --surface-soft: #1c2433;
     --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
     --text: #f1f5f9;
     --muted: #9aa4b2;
     --brand: #ff7b86;
     --brand-strong: #f05466;
     --accent: #4ad295;
     --accent-strong: #2fb57a;
-    --shadow: none;
+    --danger: #f87171;
+    --warning: #f59e0b;
+    --ring: rgba(255, 123, 134, 0.28);
   }
 
   html, body, #root {
@@ -42,6 +48,13 @@
     font-family: 'Ubuntu', system-ui, sans-serif;
     color: var(--text);
     background: transparent;
+  }
+
+  #root {
+    height: 100%;
+    background: var(--bg);
+    border-radius: 22px;
+    overflow: hidden;
   }
 
   * {
@@ -98,14 +111,12 @@
     @apply rounded-3xl border;
     background: var(--surface);
     border-color: var(--border);
-    box-shadow: none;
   }
 
   .dt-card-soft {
     @apply rounded-2xl border;
     background: var(--surface-soft);
     border-color: var(--border);
-    box-shadow: none;
   }
 
   .dt-pill {
@@ -128,8 +139,13 @@
   }
 
   .dt-input:focus {
-    box-shadow: 0 0 0 3px rgba(226, 85, 99, 0.2);
-    border-color: rgba(226, 85, 99, 0.45);
+    box-shadow: 0 0 0 3px var(--ring);
+    border-color: var(--brand);
+  }
+
+  .dt-input::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
   }
 
   .dt-select-field {
@@ -144,8 +160,14 @@
   }
 
   .dt-select-trigger:focus {
-    box-shadow: 0 0 0 3px rgba(226, 85, 99, 0.2);
-    border-color: rgba(226, 85, 99, 0.45);
+    box-shadow: 0 0 0 3px var(--ring);
+    border-color: var(--brand);
+  }
+
+  .dt-select-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    filter: grayscale(0.3);
   }
 
   .dt-select-caret {
@@ -157,14 +179,20 @@
   }
 
   .dt-select-menu {
-    @apply absolute left-0 right-0 mt-2 rounded-2xl border z-30;
+    @apply rounded-2xl border;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: var(--surface);
     border-color: var(--border);
     box-shadow: none;
   }
 
   .dt-select-scroll {
-    @apply max-h-56 overflow-auto p-2;
+    @apply p-2;
+    overflow-y: auto;
+    min-height: 0;
+    overscroll-behavior: contain;
   }
 
   .dt-select-item {
@@ -199,15 +227,22 @@
 
   .dt-button {
     @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold transition;
+    outline: none;
+  }
+  .dt-button:hover {
+    filter: brightness(1.03);
+  }
+  .dt-button:focus-visible {
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  .dt-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   .dt-button-primary {
     background: linear-gradient(135deg, var(--brand), var(--brand-strong));
     color: white;
-  }
-
-  .dt-button-primary:hover {
-    filter: brightness(1.05);
   }
 
   .dt-button-accent {
@@ -255,11 +290,13 @@
   }
 
   .dt-progress-track {
-    background: rgba(226, 85, 99, 0.14);
+    background: var(--bg-strong);
+    overflow: hidden;
   }
 
   .dt-progress-bar {
     background: linear-gradient(90deg, var(--brand), var(--accent));
+    border-radius: inherit;
   }
 
   @keyframes dtProgressMove {
@@ -272,6 +309,21 @@
     background: linear-gradient(90deg, rgba(226, 85, 99, 0.7), rgba(66, 184, 131, 0.6), rgba(226, 85, 99, 0.7));
     background-size: 200% 100%;
     animation: dtProgressMove 1.2s linear infinite;
+  }
+
+  @keyframes dtModalFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dtModalPop {
+    from { opacity: 0; transform: translateY(14px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .dt-modal-backdrop {
+    animation: dtModalFade 0.18s ease-out;
+  }
+  .dt-modal-card {
+    animation: dtModalPop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
   }
 
   .dt-muted {
@@ -287,22 +339,191 @@
 
   .dt-bottom-nav {
     @apply fixed bottom-5 left-1/2 -translate-x-1/2;
+    z-index: 40;
   }
 
   .dt-bottom-nav-card {
-    @apply flex items-center gap-2 rounded-2xl px-2 py-2;
+    @apply flex items-center gap-1 rounded-2xl px-2 py-2;
     background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: none;
   }
 
   .dt-bottom-item {
-    @apply px-4 py-2 rounded-xl text-sm font-semibold transition;
+    @apply flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition;
     color: var(--muted);
+  }
+
+  .dt-bottom-item:hover {
+    background: var(--surface-soft);
+    color: var(--text);
   }
 
   .dt-bottom-item.active {
     background: linear-gradient(135deg, rgba(226, 85, 99, 0.18), rgba(66, 184, 131, 0.18));
     color: var(--text);
+  }
+
+  .dt-bottom-item.active .dt-bottom-icon {
+    color: var(--brand-strong);
+  }
+
+  .dt-nav-badge {
+    @apply absolute -top-2.5 -right-2.5 min-w-[18px] h-4 px-1.5 rounded-full text-[10px] font-bold text-white flex items-center justify-center;
+    background: linear-gradient(135deg, var(--brand), var(--accent));
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+
+  /* ---- Page section header (icon + title + description) ---- */
+  .dt-section-head {
+    @apply flex items-center gap-3;
+  }
+  .dt-section-head .dt-section-icon {
+    @apply w-10 h-10 rounded-2xl flex items-center justify-center shrink-0;
+    background: linear-gradient(135deg, rgba(226, 85, 99, 0.14), rgba(66, 184, 131, 0.14));
+    color: var(--brand-strong);
+    border: 1px solid var(--border);
+  }
+
+  /* ---- Empty state ---- */
+  .dt-empty-state {
+    @apply flex flex-col items-center justify-center gap-3 py-12 text-center;
+  }
+  .dt-empty-state .dt-empty-icon {
+    @apply w-14 h-14 rounded-3xl flex items-center justify-center;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  /* ---- Custom range slider ---- */
+  .dt-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--brand), var(--accent));
+    outline: none;
+    cursor: pointer;
+  }
+  .dt-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 3px solid var(--brand);
+    transition: transform 0.15s ease;
+  }
+  .dt-range::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+  }
+  .dt-range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 3px solid var(--brand);
+    transition: transform 0.15s ease;
+  }
+  .dt-range::-moz-range-thumb:hover {
+    transform: scale(1.15);
+  }
+
+  /* ---- Theme-aware toasts ---- */
+  .dt-toast {
+    @apply flex items-start gap-3 rounded-2xl px-4 py-3 text-sm font-medium border;
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+    animation: dtToastIn 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  }
+  .dt-toast .dt-toast-icon {
+    @apply w-8 h-8 rounded-xl flex items-center justify-center shrink-0;
+  }
+  .dt-toast-error .dt-toast-icon {
+    background: rgba(220, 38, 38, 0.14);
+    color: var(--danger);
+  }
+  .dt-toast-error {
+    border-left: 3px solid var(--danger);
+  }
+  .dt-toast-success .dt-toast-icon {
+    background: rgba(66, 184, 131, 0.14);
+    color: var(--accent-strong);
+  }
+  .dt-toast-success {
+    border-left: 3px solid var(--accent);
+  }
+  .dt-toast-info .dt-toast-icon {
+    background: rgba(226, 85, 99, 0.12);
+    color: var(--brand-strong);
+  }
+  .dt-toast-info {
+    border-left: 3px solid var(--brand);
+  }
+
+  @keyframes dtToastIn {
+    from { opacity: 0; transform: translateX(24px) scale(0.96); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+  }
+
+  /* ---- Micro-interactions ---- */
+  .dt-button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .dt-button-primary:hover:not(:disabled) {
+    box-shadow: 0 6px 18px rgba(226, 85, 99, 0.28);
+  }
+  .dt-button-accent:hover:not(:disabled) {
+    box-shadow: 0 6px 18px rgba(66, 184, 131, 0.28);
+  }
+  .dt-button-muted:hover:not(:disabled) {
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
+  .dt-progress-bar {
+    transition: width 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .dt-select-trigger:hover:not(:disabled) {
+    border-color: var(--brand);
+  }
+  .dt-select-menu {
+    animation: dtSelectIn 0.14s ease-out;
+    transform-origin: top center;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  }
+  .dt-segment-btn:hover {
+    color: var(--text);
+    background: rgba(226, 85, 99, 0.08);
+  }
+  .dt-segment-btn:active {
+    transform: scale(0.97);
+  }
+  .dt-segment-btn.active {
+    box-shadow: inset 0 0 0 1px rgba(226, 85, 99, 0.25);
+  }
+  .dt-bottom-item:active {
+    transform: scale(0.96);
+  }
+  .dt-input:hover {
+    border-color: var(--border-strong);
+  }
+  .dt-toggle:hover {
+    filter: brightness(1.05);
+  }
+
+  @keyframes dtSelectIn {
+    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
