@@ -7,7 +7,7 @@ function logProgressPayload(payload) {
 }
 
 function applyProgressUpdate({ isMp3, state, ctx, percent, size, speed, eta }) {
-    const { id, url, format, activeDownloads, notifyProgress, emitItemComplete, setPhase } = ctx;
+    const { id, url, format, activeDownloads, notifyProgress } = ctx;
     notifyProgress({
         type: isMp3 ? 'audio' : 'video',
         id,
@@ -43,12 +43,7 @@ function applyProgressUpdate({ isMp3, state, ctx, percent, size, speed, eta }) {
         phase: 'downloading'
     });
 
-    if (!isMp3 && percent >= 100 && state.currentDest && !state.completedDests.has(state.currentDest)) {
-        state.completedDests.add(state.currentDest);
-        emitItemComplete(state.currentIndex, state.totalItems || undefined, state.currentDest);
-    } else if (isMp3 && percent >= 100) {
-        setPhase('converting', undefined, true);
-    }
+    ctx.onPercentComplete(percent);
 }
 
 function handleDownloadLine({ trimmed, isMp3, state, ctx }) {
@@ -146,12 +141,7 @@ function handleDownloadLine({ trimmed, isMp3, state, ctx }) {
             indeterminate: false,
             phase: 'downloading'
         });
-        if (!isMp3 && percent >= 100 && state.currentDest && !state.completedDests.has(state.currentDest)) {
-            state.completedDests.add(state.currentDest);
-            ctx.emitItemComplete(state.currentIndex, state.totalItems || undefined, state.currentDest);
-        } else if (isMp3 && percent >= 100) {
-            ctx.setPhase('converting', undefined, true);
-        }
+        ctx.onPercentComplete(percent);
         return true;
     }
 
