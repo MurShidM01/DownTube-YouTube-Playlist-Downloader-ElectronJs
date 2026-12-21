@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { LuSettings, LuRotateCw, LuInfo } from 'react-icons/lu';
 import Modal from '../components/Modal.jsx';
 import { downTube } from '../services/downTube.js';
 import Select from '../components/Select.jsx';
 import Toggle from '../components/Toggle.jsx';
+import ProxySection from '../components/settings/ProxySection.jsx';
 
 export default function Settings({ settings, saveSettings, notify }) {
   const [appInfo, setAppInfo] = useState(null);
@@ -15,14 +17,23 @@ export default function Settings({ settings, saveSettings, notify }) {
   }, [settings]);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
       const info = await downTube.getAppInfo();
+      if (!mounted) return;
       setAppInfo(info);
       const prefs = await downTube.getUpdatePreferences();
-      if (prefs?.preferences?.lastCheck) {
+      if (mounted && prefs?.preferences?.lastCheck) {
         setUpdateInfo({ lastCheck: prefs.preferences.lastCheck });
       }
     })();
+    const unsubscribe = downTube.onUpdateAvailable?.((info) => {
+      if (info?.latestVersion) setUpdateInfo(info);
+    });
+    return () => {
+      mounted = false;
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   }, []);
 
   const handleSave = async () => {
@@ -32,19 +43,27 @@ export default function Settings({ settings, saveSettings, notify }) {
       defaultOutputDir: local.defaultOutputDir,
       maxConcurrent: Number(local.maxConcurrent || 3),
       cookiesPath: local.cookiesPath || '',
+      cookiesFromBrowser: local.cookiesFromBrowser || '',
       showCompleteDialog: !!local.showCompleteDialog,
-      openFolderOnComplete: !!local.openFolderOnComplete
+      openFolderOnComplete: !!local.openFolderOnComplete,
+      proxy: local.proxy
     };
     await saveSettings(next);
     notify('Settings saved');
   };
 
   const checkUpdates = async () => {
-    const result = await downTube.checkForUpdates();
-    if (result?.ok && result?.hasUpdate) {
-      setUpdateInfo(result.updateInfo);
-    } else {
-      notify('You are on the latest version');
+    try {
+      const result = await downTube.checkForUpdates({ force: true });
+      if (result?.ok && result?.hasUpdate) {
+        setUpdateInfo(result.updateInfo);
+      } else if (result?.ok === false) {
+        notify(result.message || 'Update check failed', 'error');
+      } else {
+        notify('You are on the latest version');
+      }
+    } catch {
+      notify('Update check failed', 'error');
     }
   };
 
@@ -53,19 +72,32 @@ export default function Settings({ settings, saveSettings, notify }) {
     label: f
   }));
 
-  const concurrencyOptions = [1, 2, 3, 4, 5].map((n) => ({
+  const concurrencyOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
     value: n,
     label: String(n)
   }));
+
+  const browserOptions = [
+    { value: '', label: 'None' },
+    { value: 'chrome', label: 'Google Chrome' },
+    { value: 'edge', label: 'Microsoft Edge' },
+    { value: 'firefox', label: 'Mozilla Firefox' },
+    { value: 'brave', label: 'Brave' },
+    { value: 'opera', label: 'Opera' },
+    { value: 'chromium', label: 'Chromium' },
+    { value: 'vivaldi', label: 'Vivaldi' }
+  ];
 
   return (
     <div className="space-y-6">
       <section className="dt-card p-6">
         <div className="flex items-center justify-between">
-          <div>
-            <p className="dt-label">Settings</p>
-            <h2 className="text-2xl font-semibold">App preferences</h2>
-            <p className="text-sm dt-muted">Customize the app to match your workflow.</p>
+          <div className="dt-section-head">
+            <span className="dt-section-icon"><LuSettings size={20} /></span>
+            <div>
+              <h2 className="text-xl font-semibold">App preferences</h2>
+              <p className="text-sm dt-muted">Customize the app to match your workflow.</p>
+            </div>
           </div>
           <button onClick={handleSave} className="dt-button dt-button-primary">
             Save settings
@@ -139,7 +171,20 @@ export default function Settings({ settings, saveSettings, notify }) {
                 Clear
               </button>
             </div>
-            <p className="mt-2 text-xs dt-muted">Use cookies to access age-restricted or private videos.</p>
+            <div className="mt-4">
+              <Select
+                label="Or use cookies from a browser"
+                value={local.cookiesFromBrowser || ''}
+                options={browserOptions}
+                onChange={(val) => setLocal({ ...local, cookiesFromBrowser: val })}
+              />
+            </div>
+            <p className="mt-2 text-xs dt-muted">
+              Use cookies to access age-restricted, private, or bot-protected videos.
+              Sign in to YouTube in the selected browser and pick it above â€” no export needed.
+              You can also browse for a Netscape (.txt) or JSON cookies file; JSON is converted
+              automatically. Export cookies for <span className="dt-pill">.youtube.com</span>.
+            </p>
           </div>
           <div className="dt-card-soft p-4">
             <Select
@@ -167,12 +212,16 @@ export default function Settings({ settings, saveSettings, notify }) {
         </div>
       </section>
 
+      <ProxySection local={local} setLocal={setLocal} notify={notify} />
+
       <section className="dt-card p-6">
         <div className="flex items-center justify-between">
-          <div>
-            <p className="dt-label">Updates</p>
-            <h3 className="text-lg font-semibold">Stay current</h3>
-            <p className="text-sm dt-muted">Current version: {appInfo?.version || '—'}</p>
+          <div className="dt-section-head">
+            <span className="dt-section-icon"><LuRotateCw size={20} /></span>
+            <div>
+              <h3 className="text-lg font-semibold">Stay current</h3>
+              <p className="text-sm dt-muted">Current version: {appInfo?.version || 'â€”'}</p>
+            </div>
           </div>
           <button onClick={checkUpdates} className="dt-button dt-button-muted">Check updates</button>
         </div>
@@ -199,16 +248,18 @@ export default function Settings({ settings, saveSettings, notify }) {
 
       <section className="dt-card p-6">
         <div className="flex items-center justify-between">
-          <div>
-            <p className="dt-label">About</p>
-            <h3 className="text-lg font-semibold">DownTube details</h3>
-            <p className="text-sm dt-muted">Versioned and optimized for desktop.</p>
+          <div className="dt-section-head">
+            <span className="dt-section-icon"><LuInfo size={20} /></span>
+            <div>
+              <h3 className="text-lg font-semibold">DownTube details</h3>
+              <p className="text-sm dt-muted">Versioned and optimized for desktop.</p>
+            </div>
           </div>
           <span className="dt-pill">Electron + React</span>
         </div>
         <div className="mt-4 grid md:grid-cols-2 gap-4 text-sm dt-muted">
-          <div>Author: <span className="text-[color:var(--text)]">{appInfo?.author || '—'}</span></div>
-          <div>License: MIT</div>
+          <div>Author: <span className="text-[color:var(--text)]">{appInfo?.author || 'â€”'}</span></div>
+          <div>License: ISC</div>
           <div>Engine: yt-dlp + FFmpeg</div>
           <div>Build: Desktop</div>
         </div>

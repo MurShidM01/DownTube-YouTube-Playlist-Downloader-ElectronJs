@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { LuFileVideo, LuMusic, LuLoaderCircle, LuHistory, LuPlus, LuFolderOpen } from 'react-icons/lu';
 import { downTube } from '../services/downTube.js';
 import Select from '../components/Select.jsx';
 import { useConversions } from '../hooks/useConversions.js';
@@ -23,7 +24,7 @@ export default function Converter({ settings, notify }) {
   const [files, setFiles] = useState([]);
   const [outputDir, setOutputDir] = useState(settings?.defaultOutputDir || '');
   const [format, setFormat] = useState('mp3');
-  const [bitrateKbps, setBitrateKbps] = useState(192);
+  const [bitrateKbps, setBitrateKbps] = useState(128);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
@@ -56,28 +57,33 @@ export default function Converter({ settings, notify }) {
       setOutputDir(targetDir || '');
     }
     setStarting(true);
-    const result = await downTube.startConversion({
-      files,
-      outputDir: targetDir,
-      format,
-      bitrateKbps: format === 'wav' ? null : bitrateKbps
-    });
-    setStarting(false);
-    if (result?.ok) {
-      notify('Converting started.');
-      setFiles([]);
-    } else {
-      notify(result?.message || 'Failed to start conversion.', 'error');
+    try {
+      const result = await downTube.startConversion({
+        files,
+        outputDir: targetDir,
+        format,
+        bitrateKbps: format === 'wav' ? null : bitrateKbps
+      });
+      if (result?.ok) {
+        notify('Converting started.');
+        setFiles([]);
+      } else {
+        notify(result?.message || 'Failed to start conversion.', 'error');
+      }
+    } catch {
+      notify('Failed to start conversion.', 'error');
+    } finally {
+      setStarting(false);
     }
   }
 
   return (
     <div className="space-y-6">
       <section className="dt-card p-6">
-        <div className="flex items-center justify-between">
+        <div className="dt-section-head">
+          <span className="dt-section-icon"><LuFileVideo size={20} /></span>
           <div>
-            <p className="dt-label">Converter</p>
-            <h2 className="text-2xl font-semibold">Video to audio</h2>
+            <h2 className="text-xl font-semibold">Video to audio</h2>
             <p className="text-sm dt-muted">Convert any local video to MP3, M4A, or WAV.</p>
           </div>
         </div>
@@ -87,6 +93,7 @@ export default function Converter({ settings, notify }) {
             <label className="dt-label">Video files</label>
             <div className="mt-2 flex flex-col md:flex-row gap-3">
               <button className="dt-button dt-button-primary" onClick={handlePickFiles}>
+                <LuPlus size={16} />
                 Choose files
               </button>
               <button
@@ -112,7 +119,10 @@ export default function Converter({ settings, notify }) {
                 ))}
               </div>
             ) : (
-              <p className="mt-2 text-xs dt-muted">No files selected yet.</p>
+              <div className="dt-empty-state !py-8">
+                <span className="dt-empty-icon"><LuFileVideo size={22} /></span>
+                <div className="text-xs dt-muted">No files selected yet — choose a video to convert.</div>
+              </div>
             )}
           </div>
 
@@ -146,6 +156,7 @@ export default function Converter({ settings, notify }) {
                     if (dir) setOutputDir(dir);
                   }}
                 >
+                  <LuFolderOpen size={15} />
                   Browse
                 </button>
               </div>
@@ -157,22 +168,35 @@ export default function Converter({ settings, notify }) {
             disabled={!canStart}
             className="dt-button dt-button-accent w-full disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {starting ? 'Starting...' : 'Convert to audio'}
+            {starting ? (
+              <span className="flex items-center gap-2">
+                <LuLoaderCircle size={16} className="animate-spin" />
+                Starting...
+              </span>
+            ) : (
+              <>
+                <LuMusic size={16} />
+                Convert to audio
+              </>
+            )}
           </button>
         </div>
       </section>
 
       <section className="dt-card p-6">
-        <div className="flex items-center justify-between">
+        <div className="dt-section-head">
+          <span className="dt-section-icon"><LuLoaderCircle size={20} /></span>
           <div>
-            <p className="dt-label">Active</p>
             <h3 className="text-lg font-semibold">Conversions in progress</h3>
             <p className="text-sm dt-muted">Keep this tab open to track conversion progress.</p>
           </div>
         </div>
         <div className="mt-4 space-y-3">
           {active.length === 0 ? (
-            <div className="dt-card-soft p-6 text-center dt-muted">No active conversions.</div>
+            <div className="dt-empty-state !py-8">
+              <span className="dt-empty-icon"><LuLoaderCircle size={22} /></span>
+              <div className="text-xs dt-muted">No active conversions.</div>
+            </div>
           ) : (
             active.map((item) => {
               const percent = Math.round(item.percent || 0);
@@ -199,16 +223,19 @@ export default function Converter({ settings, notify }) {
       </section>
 
       <section className="dt-card p-6">
-        <div className="flex items-center justify-between">
+        <div className="dt-section-head">
+          <span className="dt-section-icon"><LuHistory size={20} /></span>
           <div>
-            <p className="dt-label">Recent</p>
             <h3 className="text-lg font-semibold">Latest conversions</h3>
             <p className="text-sm dt-muted">Quick access to finished audio.</p>
           </div>
         </div>
         <div className="mt-4 space-y-2">
           {recent.length === 0 ? (
-            <div className="dt-card-soft p-6 text-center dt-muted">No conversions yet.</div>
+            <div className="dt-empty-state !py-8">
+              <span className="dt-empty-icon"><LuHistory size={22} /></span>
+              <div className="text-xs dt-muted">No conversions yet.</div>
+            </div>
           ) : (
             recent.map((item) => (
               <button
