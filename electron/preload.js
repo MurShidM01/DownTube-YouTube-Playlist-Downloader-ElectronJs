@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('downTube', {
 	probeFormats: (url) => ipcRenderer.invoke('probe-formats', url),
 	fetchInfo: (url) => ipcRenderer.invoke('fetch-info', url),
 	cancel: (id) => ipcRenderer.invoke('cancel-download', id),
+	pauseDownload: (id) => ipcRenderer.invoke('pause-download', id),
+	resumeDownload: (id) => ipcRenderer.invoke('resume-download', id),
 	getActiveDownloads: () => ipcRenderer.invoke('get-active-downloads'),
 	getActiveConversions: () => ipcRenderer.invoke('get-active-conversions'),
 	getHistory: () => ipcRenderer.invoke('get-history'),
@@ -24,53 +26,103 @@ contextBridge.exposeInMainWorld('downTube', {
 	windowMinimize: () => ipcRenderer.invoke('window-minimize'),
 	windowMaximizeToggle: () => ipcRenderer.invoke('window-maximize-toggle'),
 	// Update-related functions
-	checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+	checkForUpdates: (options) => ipcRenderer.invoke('check-for-updates', options),
 	showUpdateDialog: (updateInfo) => ipcRenderer.invoke('show-update-dialog', updateInfo),
 	getUpdatePreferences: () => ipcRenderer.invoke('get-update-preferences'),
+	onUpdateAvailable: (listener) => {
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('update-available', handler);
+		return () => ipcRenderer.removeListener('update-available', handler);
+	},
+	// Proxy
+	testProxy: (cfg) => ipcRenderer.invoke('test-proxy', cfg),
 	// Dependency management functions
 	checkDependencies: () => ipcRenderer.invoke('check-dependencies'),
 	downloadDependencies: () => ipcRenderer.invoke('download-dependencies'),
 	getDependencyPaths: () => ipcRenderer.invoke('get-dependency-paths'),
+	// Each listener returns a cleanup function so the caller can unsubscribe.
+	// Uses ipcRenderer.on + removeListener (not removeAllListeners) so multiple
+	// callers can coexist on the same channel without conflicts.
 	onDependencyProgress: (listener) => {
-		ipcRenderer.removeAllListeners('dependency-download-progress');
-		ipcRenderer.on('dependency-download-progress', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('dependency-download-progress', handler);
+		return () => ipcRenderer.removeListener('dependency-download-progress', handler);
 	},
 	onDependencyComplete: (listener) => {
-		ipcRenderer.removeAllListeners('dependency-download-complete');
-		ipcRenderer.on('dependency-download-complete', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('dependency-download-complete', handler);
+		return () => ipcRenderer.removeListener('dependency-download-complete', handler);
 	},
 	onProgress: (listener) => {
-		ipcRenderer.removeAllListeners('download-progress');
-		ipcRenderer.on('download-progress', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-progress', handler);
+		return () => ipcRenderer.removeListener('download-progress', handler);
+	},
+	onPaused: (listener) => {
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-paused', handler);
+		return () => ipcRenderer.removeListener('download-paused', handler);
+	},
+	onResumed: (listener) => {
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-resumed', handler);
+		return () => ipcRenderer.removeListener('download-resumed', handler);
 	},
 	onItemComplete: (listener) => {
-		ipcRenderer.removeAllListeners('download-item-complete');
-		ipcRenderer.on('download-item-complete', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-item-complete', handler);
+		return () => ipcRenderer.removeListener('download-item-complete', handler);
 	},
 	onDone: (listener) => {
-		ipcRenderer.removeAllListeners('download-complete');
-		ipcRenderer.on('download-complete', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-complete', handler);
+		return () => ipcRenderer.removeListener('download-complete', handler);
 	},
 	onError: (listener) => {
-		ipcRenderer.removeAllListeners('download-error');
-		ipcRenderer.on('download-error', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('download-error', handler);
+		return () => ipcRenderer.removeListener('download-error', handler);
 	},
 	onConvertProgress: (listener) => {
-		ipcRenderer.removeAllListeners('convert-progress');
-		ipcRenderer.on('convert-progress', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('convert-progress', handler);
+		return () => ipcRenderer.removeListener('convert-progress', handler);
 	},
 	onConvertComplete: (listener) => {
-		ipcRenderer.removeAllListeners('convert-complete');
-		ipcRenderer.on('convert-complete', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('convert-complete', handler);
+		return () => ipcRenderer.removeListener('convert-complete', handler);
 	},
 	onConvertError: (listener) => {
-		ipcRenderer.removeAllListeners('convert-error');
-		ipcRenderer.on('convert-error', (_e, payload) => listener(payload));
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('convert-error', handler);
+		return () => ipcRenderer.removeListener('convert-error', handler);
 	},
 	onAppMode: (listener) => {
-		ipcRenderer.removeAllListeners('app-mode');
-		ipcRenderer.on('app-mode', (_e, payload) => listener(payload));
-	}
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('app-mode', handler);
+		return () => ipcRenderer.removeListener('app-mode', handler);
+	},
+	onDeepLink: (listener) => {
+		const handler = (_e, payload) => listener(payload);
+		ipcRenderer.on('deep-link', handler);
+		return () => ipcRenderer.removeListener('deep-link', handler);
+	},
+	// Re-trigger internet check after proxy config changes
+	retryConnection: () => ipcRenderer.send('retry-connection'),
+
+	// Network monitoring — same pattern, returns cleanup function
+	onNetworkChange: (cb) => {
+		const offHandler = () => cb('offline');
+		const onHandler = () => cb('online');
+		ipcRenderer.on('network-offline', offHandler);
+		ipcRenderer.on('network-online', onHandler);
+		return () => {
+			ipcRenderer.removeListener('network-offline', offHandler);
+			ipcRenderer.removeListener('network-online', onHandler);
+		};
+	},
+	getNetworkStatus: () => ipcRenderer.invoke('get-network-status'),
+	resumeAllDownloads: () => ipcRenderer.invoke('resume-all-downloads'),
+	pauseAllDownloads: () => ipcRenderer.invoke('pause-all-downloads')
 });
-
-

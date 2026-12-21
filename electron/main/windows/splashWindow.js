@@ -2,8 +2,10 @@ const { BrowserWindow } = require('electron');
 const path = require('path');
 const { setSplashWindow } = require('../state');
 const { getSettings } = require('../services/settingsService');
+const { getAppIconPath } = require('../utils/appPaths');
 
 function createSplash() {
+    const iconPath = getAppIconPath();
     const splashWindow = new BrowserWindow({
         width: 550,
         height: 500,
@@ -12,9 +14,12 @@ function createSplash() {
         resizable: false,
         alwaysOnTop: true,
         backgroundColor: '#00000000',
+        icon: iconPath,
         webPreferences: {
-            contextIsolation: false,
-            nodeIntegration: true
+            contextIsolation: true,
+            nodeIntegration: false,
+            preload: path.join(__dirname, '..', '..', 'preloadSplash.js'),
+            sandbox: false
         }
     });
 
