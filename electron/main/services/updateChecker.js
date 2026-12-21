@@ -5,6 +5,7 @@ const https = require('https');
 const { URL } = require('url');
 const { getMainWindow } = require('../state');
 const ErrorHandler = require('./errorHandler');
+const { getProxyAgent } = require('./proxyService');
 
 class UpdateChecker {
     static GITHUB_API_URL = 'https://api.github.com/repos/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases/latest';
@@ -12,9 +13,29 @@ class UpdateChecker {
     static CHECK_INTERVAL = 24 * 60 * 60 * 1000;
     static lastCheckFile = () => path.join(app.getPath('userData'), 'last-update-check.json');
 
-    static async checkForUpdates() {
+    static readPreferences() {
         try {
-            if (!await this.shouldCheckForUpdates()) {
+            const file = this.lastCheckFile();
+            if (!fs.existsSync(file)) return {};
+            const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
+            return data && typeof data === 'object' ? data : {};
+        } catch {
+            return {};
+        }
+    }
+
+    static writePreferences(data) {
+        try {
+            fs.mkdirSync(path.dirname(this.lastCheckFile()), { recursive: true });
+            fs.writeFileSync(this.lastCheckFile(), JSON.stringify(data, null, 2));
+        } catch (error) {
+            console.error('Error saving update preferences:', error);
+        }
+    }
+
+    static async checkForUpdates({ force = false } = {}) {
+        try {
+            if (!force && !await this.shouldCheckForUpdates()) {
                 return null;
             }
 
@@ -29,10 +50,14 @@ class UpdateChecker {
             }
 
             const currentVersion = app.getVersion();
-            const latestVersion = latestRelease.tag_name.replace(/^v/, '');
+            const latestVersion = String(latestRelease.tag_name || '').replace(/^v/, '');
+            if (!latestVersion) return null;
+
+            const prefs = this.readPreferences();
+            prefs.lastCheck = Date.now();
+            this.writePreferences(prefs);
 
             if (this.isNewerVersion(currentVersion, latestVersion)) {
-                await this.saveLastCheck();
                 return {
                     currentVersion,
                     latestVersion,
@@ -42,7 +67,6 @@ class UpdateChecker {
                 };
             }
 
-            await this.saveLastCheck();
             return null;
         } catch (error) {
             console.error('UpdateChecker.checkForUpdates error:', error);
@@ -52,16 +76,9 @@ class UpdateChecker {
 
     static async shouldCheckForUpdates() {
         try {
-            const file = this.lastCheckFile();
-            if (!fs.existsSync(file)) {
-                return true;
-            }
-
-            const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
+            const data = this.readPreferences();
             const lastCheck = data.lastCheck || 0;
-            const now = Date.now();
-
-            return (now - lastCheck) >= this.CHECK_INTERVAL;
+            return (Date.now() - lastCheck) >= this.CHECK_INTERVAL;
         } catch (error) {
             console.error('Error checking update interval:', error);
             return true;
@@ -69,12 +86,9 @@ class UpdateChecker {
     }
 
     static async saveLastCheck() {
-        try {
-            const data = { lastCheck: Date.now() };
-            fs.writeFileSync(this.lastCheckFile(), JSON.stringify(data, null, 2));
-        } catch (error) {
-            console.error('Error saving last update check:', error);
-        }
+        const data = this.readPreferences();
+        data.lastCheck = Date.now();
+        this.writePreferences(data);
     }
 
     static async fetchLatestRelease() {
@@ -92,19 +106,16 @@ class UpdateChecker {
                 },
                 timeout: 10000
             };
+            const proxyAgent = getProxyAgent();
+            if (proxyAgent) options.agent = proxyAgent;
 
             const req = https.request(options, (res) => {
                 let data = '';
-
-                res.on('data', (chunk) => {
-                    data += chunk;
-                });
-
+                res.on('data', (chunk) => { data += chunk; });
                 res.on('end', () => {
                     try {
                         if (res.statusCode === 200) {
-                            const release = JSON.parse(data);
-                            resolve(release);
+                            resolve(JSON.parse(data));
                         } else if (res.statusCode === 403) {
                             console.log('GitHub API rate limited, will retry later');
                             resolve(null);
@@ -112,41 +123,32 @@ class UpdateChecker {
                             console.log(`GitHub API returned status ${res.statusCode}`);
                             resolve(null);
                         }
-                    } catch (error) {
+                    } catch {
                         reject(new Error('Invalid JSON response from GitHub API'));
                     }
                 });
             });
 
-            req.on('error', (error) => {
-                reject(error);
-            });
-
+            req.on('error', reject);
             req.on('timeout', () => {
                 req.destroy();
                 reject(new Error('Request timeout'));
             });
-
             req.end();
         });
     }
 
     static isNewerVersion(current, latest) {
         try {
-            const currentParts = current.split('.').map(Number);
-            const latestParts = latest.split('.').map(Number);
-
+            const parse = (v) => String(v).split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+            const currentParts = parse(current);
+            const latestParts = parse(latest);
             for (let i = 0; i < Math.max(currentParts.length, latestParts.length); i++) {
                 const currentPart = currentParts[i] || 0;
                 const latestPart = latestParts[i] || 0;
-
-                if (latestPart > currentPart) {
-                    return true;
-                } else if (latestPart < currentPart) {
-                    return false;
-                }
+                if (latestPart > currentPart) return true;
+                if (latestPart < currentPart) return false;
             }
-
             return false;
         } catch (error) {
             console.error('Error comparing versions:', error);
@@ -156,12 +158,10 @@ class UpdateChecker {
 
     static async showUpdateDialog(updateInfo) {
         const mainWindow = getMainWindow();
-        if (!mainWindow) {
-            return;
-        }
+        const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
 
         try {
-            const result = await dialog.showMessageBox(mainWindow, {
+            const options = {
                 type: 'info',
                 title: 'New Version Available!',
                 message: 'A new version of DownTube is available!',
@@ -169,9 +169,12 @@ class UpdateChecker {
                 buttons: ['Download Update', 'Remind Me Later', 'Skip This Version'],
                 defaultId: 0,
                 cancelId: 1,
-                checkboxLabel: 'Don\'t show this again for this version',
+                checkboxLabel: "Don't show this again for this version",
                 checkboxChecked: false
-            });
+            };
+            const result = target
+                ? await dialog.showMessageBox(target, options)
+                : await dialog.showMessageBox(options);
 
             if (result.response === 0) {
                 await shell.openExternal(updateInfo.downloadUrl).catch(() => {});
@@ -188,46 +191,28 @@ class UpdateChecker {
     }
 
     static async markVersionAsSkipped(version) {
-        try {
-            const file = this.lastCheckFile();
-            const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : {};
-            data.skippedVersions = data.skippedVersions || [];
-            data.skippedVersions.push(version);
-            fs.writeFileSync(file, JSON.stringify(data, null, 2));
-        } catch (error) {
-            console.error('Error marking version as skipped:', error);
-        }
+        const data = this.readPreferences();
+        data.skippedVersions = Array.isArray(data.skippedVersions) ? data.skippedVersions : [];
+        if (!data.skippedVersions.includes(version)) data.skippedVersions.push(version);
+        this.writePreferences(data);
     }
 
     static async dontShowAgainForVersion(version) {
-        try {
-            const file = this.lastCheckFile();
-            const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : {};
-            data.dontShowAgain = data.dontShowAgain || [];
-            data.dontShowAgain.push(version);
-            fs.writeFileSync(file, JSON.stringify(data, null, 2));
-        } catch (error) {
-            console.error('Error setting dont show again for version:', error);
-        }
+        const data = this.readPreferences();
+        data.dontShowAgain = Array.isArray(data.dontShowAgain) ? data.dontShowAgain : [];
+        if (!data.dontShowAgain.includes(version)) data.dontShowAgain.push(version);
+        this.writePreferences(data);
     }
 
     static async shouldShowUpdate(updateInfo) {
         try {
-            const file = this.lastCheckFile();
-            if (!fs.existsSync(file)) {
-                return true;
-            }
-
-            const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
-
-            if (data.dontShowAgain && data.dontShowAgain.includes(updateInfo.latestVersion)) {
+            const data = this.readPreferences();
+            if (Array.isArray(data.dontShowAgain) && data.dontShowAgain.includes(updateInfo.latestVersion)) {
                 return false;
             }
-
-            if (data.skippedVersions && data.skippedVersions.includes(updateInfo.latestVersion)) {
+            if (Array.isArray(data.skippedVersions) && data.skippedVersions.includes(updateInfo.latestVersion)) {
                 return false;
             }
-
             return true;
         } catch (error) {
             console.error('Error checking if update should be shown:', error);

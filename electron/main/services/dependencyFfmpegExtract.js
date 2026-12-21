@@ -1,7 +1,16 @@
 const fs = require('fs');
-const path = require('path');
 const { spawn } = require('child_process');
 const { findFileRecursive } = require('./dependencyFsUtils');
+
+function installBinary(sourcePath, destPath) {
+    try {
+        if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+        fs.copyFileSync(sourcePath, destPath);
+        if (process.platform !== 'win32') fs.chmodSync(destPath, 0o755);
+    } catch (error) {
+        throw new Error(`Failed to install ffmpeg binary: ${error.message}`);
+    }
+}
 
 async function extractFfmpegTar({ archivePath, extractDir, ffmpegPath }) {
     if (!fs.existsSync(extractDir)) {
@@ -21,16 +30,27 @@ async function extractFfmpegTar({ archivePath, extractDir, ffmpegPath }) {
     if (!ffmpegBinary) {
         throw new Error('Failed to locate ffmpeg binary inside the downloaded archive.');
     }
+    installBinary(ffmpegBinary, ffmpegPath);
+}
 
+async function extractFfmpegZip({ archivePath, extractDir, ffmpegPath, binaryName = 'ffmpeg.exe' }) {
     try {
-        if (fs.existsSync(ffmpegPath)) fs.unlinkSync(ffmpegPath);
-        fs.copyFileSync(ffmpegBinary, ffmpegPath);
-        fs.chmodSync(ffmpegPath, 0o755);
+        const extract = require('extract-zip');
+        fs.rmSync(extractDir, { recursive: true, force: true });
+        fs.mkdirSync(extractDir, { recursive: true });
+        await extract(archivePath, { dir: extractDir, defaultDirMode: 0o755, defaultFileMode: 0o755 });
     } catch (error) {
-        throw new Error(`Failed to install ffmpeg binary: ${error.message}`);
+        throw new Error(`Failed to extract ffmpeg archive: ${error.message}`);
     }
+
+    const ffmpegBinary = findFileRecursive(extractDir, binaryName);
+    if (!ffmpegBinary) {
+        throw new Error('Failed to locate ffmpeg binary inside the downloaded archive.');
+    }
+    installBinary(ffmpegBinary, ffmpegPath);
 }
 
 module.exports = {
-    extractFfmpegTar
+    extractFfmpegTar,
+    extractFfmpegZip
 };

@@ -1,48 +1,46 @@
-const https = require('https');
 const { dialog } = require('electron');
 const { broadcast } = require('../utils/broadcast');
-const { getSplashWindow, getMainWindow } = require('../state');
-const { checkDependencies, downloadMissingDependencies, findExecutable, getDependencyPaths } = require('./dependencyService');
+const { getSplashWindow } = require('../state');
+const {
+    checkDependencies,
+    downloadMissingDependencies,
+    findExecutable,
+    getDependencyPaths,
+    getDependencyManager
+} = require('./dependencyService');
+const { ensureAria2c, startDaemon } = require('./aria2cService');
+const ErrorHandler = require('./errorHandler');
 
 async function checkInternetConnection() {
-    return new Promise((resolve) => {
-        const options = {
-            hostname: 'www.google.com',
-            port: 443,
-            path: '/',
-            method: 'HEAD',
-            timeout: 5000
-        };
+    return ErrorHandler.checkInternetConnection();
+}
 
-        const req = https.request(options, () => {
-            resolve(true);
-        });
+function sendSplashStatus(message) {
+    const splashWindow = getSplashWindow();
+    if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.webContents.send('splash-status', message);
+    }
+}
 
-        req.on('error', () => {
-            resolve(false);
-        });
-
-        req.on('timeout', () => {
-            req.destroy();
-            resolve(false);
-        });
-
-        req.end();
-    });
+function attachAvailability(status) {
+    const ytdlpPath = findExecutable(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+    const ffmpegPath = findExecutable(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+    return {
+        ...status,
+        ytdlpAvailable: !!ytdlpPath,
+        ffmpegAvailable: !!ffmpegPath
+    };
 }
 
 async function initializeDependencies() {
-    let depStatus = { allAvailable: true };
+    let depStatus = { allAvailable: false, offline: false };
     try {
         console.log('[Startup] Checking dependencies...');
+        sendSplashStatus('Checking dependencies...');
 
-        const splashWindow = getSplashWindow();
-        if (splashWindow && !splashWindow.isDestroyed()) {
-            splashWindow.webContents.send('splash-status', 'Checking dependencies...');
-        }
-
-        depStatus = checkDependencies();
+        depStatus = checkDependencies() || depStatus;
         const depPaths = getDependencyPaths();
+        const splashWindow = getSplashWindow();
         if (splashWindow && !splashWindow.isDestroyed() && depPaths?.binPath) {
             splashWindow.webContents.send('deps-path', depPaths.binPath);
         }
@@ -57,60 +55,62 @@ async function initializeDependencies() {
         }
 
         if (!depStatus.allAvailable) {
-            console.log('[Startup] Some dependencies are missing, checking internet...');
-
             if (!hasInternet) {
-                return depStatus;
+                return attachAvailability(depStatus);
             }
 
             console.log('[Startup] Internet connected, downloading dependencies...');
-
             const progressCallback = (progress) => {
                 broadcast('dependency-download-progress', progress);
             };
 
+            if (depPaths?.binPath) {
+                sendSplashStatus('Setting up fast downloader...');
+                const dm = getDependencyManager();
+                if (dm) {
+                    await ensureAria2c({
+                        binPath: depPaths.binPath,
+                        downloadFn: (url, dest, name, prog) => dm.downloadFileViaNode(url, dest, name, prog),
+                        onProgress: progressCallback
+                    }).catch((err) => console.warn('[Startup] aria2c bootstrap skipped:', err.message));
+                }
+                await startDaemon(depPaths.binPath).catch((err) =>
+                    console.warn('[Startup] aria2c RPC daemon unavailable:', err.message)
+                );
+            }
+
             await downloadMissingDependencies(progressCallback);
             console.log('[Startup] All dependencies downloaded successfully');
             broadcast('dependency-download-complete', { success: true });
-
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            depStatus = checkDependencies();
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            depStatus = { ...(checkDependencies() || depStatus), offline: false };
         } else {
             console.log('[Startup] All dependencies are available');
-            if (splashWindow && !splashWindow.isDestroyed()) {
-                splashWindow.webContents.send('splash-status', 'Loading application...');
-            }
+            sendSplashStatus('Loading application...');
         }
 
-        const ytdlpPath = findExecutable(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
-        const ffmpegPath = findExecutable(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-        depStatus.ytdlpAvailable = !!ytdlpPath;
-        depStatus.ffmpegAvailable = !!ffmpegPath;
-        console.log('[Startup] yt-dlp path:', ytdlpPath);
-        console.log('[Startup] ffmpeg path:', ffmpegPath);
+        depStatus = attachAvailability(depStatus);
+        console.log('[Startup] yt-dlp available:', depStatus.ytdlpAvailable);
+        console.log('[Startup] ffmpeg available:', depStatus.ffmpegAvailable);
 
-        if (!ytdlpPath || !ffmpegPath) {
+        if (!depStatus.ytdlpAvailable || !depStatus.ffmpegAvailable) {
             console.error('[Startup] ERROR: Failed to locate required dependencies!');
-            if (depStatus.allAvailable) {
-                if (!ffmpegPath) {
-                    dialog.showErrorBox(
-                        'Missing FFmpeg',
-                        'FFmpeg is required for audio conversion. Please check your internet connection and try again.'
-                    );
-                } else {
-                    console.warn('[Startup] yt-dlp is missing; downloader features will be unavailable.');
-                }
+            if (depStatus.allAvailable && !depStatus.ffmpegAvailable) {
+                dialog.showErrorBox(
+                    'Missing FFmpeg',
+                    'FFmpeg is required for audio conversion. Please check your internet connection and try again.'
+                );
             }
         }
+        return depStatus;
     } catch (error) {
         console.error('[Startup] Error setting up dependencies:', error);
         dialog.showErrorBox(
             'Dependency Error',
             `Failed to setup required dependencies: ${error.message}\n\nPlease check your internet connection and try again.`
         );
+        return attachAvailability(depStatus);
     }
-
-    return depStatus;
 }
 
 module.exports = {

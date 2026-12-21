@@ -14,6 +14,10 @@ class RetryManager {
                     throw error;
                 }
 
+                if (error.noRetry) {
+                    throw error;
+                }
+
                 if (error.type === ErrorHandler.errorTypes.FILE_SYSTEM && !ErrorHandler.isNetworkError(error)) {
                     throw error;
                 }

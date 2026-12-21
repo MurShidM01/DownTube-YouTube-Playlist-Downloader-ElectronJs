@@ -20,6 +20,7 @@ class ErrorHandler {
     }
 
     static async handleError(error, context = '') {
+        const message = error?.message || String(error);
         console.error(`[${context}] Error:`, error);
         try {
             const { app } = require('electron');
@@ -28,7 +29,7 @@ class ErrorHandler {
             const logDir = path.join(app.getPath('userData'), 'logs');
             fs.mkdirSync(logDir, { recursive: true });
             const logFile = path.join(logDir, `error-${new Date().toISOString().split('T')[0]}.log`);
-            const logEntry = `[${new Date().toISOString()}] ${context}: ${error.message}\n${error.stack || ''}\n\n`;
+            const logEntry = `[${new Date().toISOString()}] ${context}: ${message}\n${error?.stack || ''}\n\n`;
             fs.appendFileSync(logFile, logEntry);
         } catch (logError) {
             console.error('Failed to log error:', logError);
@@ -41,7 +42,8 @@ class ErrorHandler {
             'ENOTFOUND', 'ENETUNREACH', 'ECONNREFUSED', 'ETIMEDOUT',
             'ECONNRESET', 'ENETDOWN', 'EHOSTUNREACH'
         ];
-        return networkErrors.some(code => error.code === code || error.message.includes(code));
+        const message = String(error?.message || '');
+        return networkErrors.some((code) => error?.code === code || message.includes(code));
     }
 
     static isFileSystemError(error) {
@@ -49,7 +51,8 @@ class ErrorHandler {
             'ENOENT', 'EACCES', 'EPERM', 'ENOSPC', 'EROFS',
             'EEXIST', 'ENOTDIR', 'EISDIR'
         ];
-        return fsErrors.some(code => error.code === code || error.message.includes(code));
+        const message = String(error?.message || '');
+        return fsErrors.some((code) => error?.code === code || message.includes(code));
     }
 
     static getErrorMessage(error) {
@@ -57,33 +60,44 @@ class ErrorHandler {
             return 'Network connection failed. Please check your internet connection and try again.';
         }
         if (this.isFileSystemError(error)) {
-            if (error.code === 'ENOSPC') {
+            if (error?.code === 'ENOSPC') {
                 return 'Disk space is full. Please free up some space and try again.';
             }
-            if (error.code === 'EACCES' || error.code === 'EPERM') {
+            if (error?.code === 'EACCES' || error?.code === 'EPERM') {
                 return 'Permission denied. Please check folder permissions and try again.';
             }
             return 'File system error. Please check folder permissions and try again.';
         }
-        return error.message || 'An unexpected error occurred. Please try again.';
+        return error?.message || 'An unexpected error occurred. Please try again.';
     }
 
     static async checkInternetConnection() {
         try {
             const https = require('https');
+            const { getProxyAgent } = require('./proxyService');
+            const agent = getProxyAgent();
             return new Promise((resolve) => {
                 const endpoints = [
-                    { hostname: 'www.google.com', path: '/' },
+                    { hostname: 'www.google.com', path: '/generate_204' },
                     { hostname: 'www.youtube.com', path: '/' },
-                    { hostname: '8.8.8.8', path: '/' }
+                    { hostname: 'api.github.com', path: '/' }
                 ];
 
                 let resolved = false;
                 let attempts = 0;
+                const pending = [];
+                const timers = [];
+
+                const finish = (result) => {
+                    if (resolved) return;
+                    resolved = true;
+                    timers.forEach((t) => clearTimeout(t));
+                    pending.forEach((req) => { try { req.destroy(); } catch {} });
+                    resolve(result);
+                };
 
                 const tryEndpoint = (endpoint) => {
                     if (resolved) return;
-
                     const options = {
                         hostname: endpoint.hostname,
                         port: 443,
@@ -92,38 +106,27 @@ class ErrorHandler {
                         timeout: 3000,
                         rejectUnauthorized: false
                     };
+                    if (agent) options.agent = agent;
 
-                    const req = https.request(options, () => {
-                        if (!resolved) {
-                            resolved = true;
-                            resolve(true);
-                        }
-                    });
-
-                    req.on('error', () => {
+                    const req = https.request(options, () => finish(true));
+                    pending.push(req);
+                    let failed = false;
+                    const onFail = () => {
+                        if (failed) return;
+                        failed = true;
                         attempts++;
-                        if (attempts >= endpoints.length && !resolved) {
-                            resolved = true;
-                            resolve(false);
-                        }
-                    });
-
-                    req.on('timeout', () => {
-                        req.destroy();
-                        attempts++;
-                        if (attempts >= endpoints.length && !resolved) {
-                            resolved = true;
-                            resolve(false);
-                        }
-                    });
-
+                        if (attempts >= endpoints.length) finish(false);
+                    };
+                    req.on('error', onFail);
+                    req.on('timeout', () => { req.destroy(); onFail(); });
                     req.end();
                 };
 
-                tryEndpoint(endpoints[0]);
-                setTimeout(() => { if (!resolved) tryEndpoint(endpoints[1]); }, 1000);
-                setTimeout(() => { if (!resolved) tryEndpoint(endpoints[2]); }, 2000);
-                setTimeout(() => { if (!resolved) { resolved = true; resolve(false); } }, 5000);
+                endpoints.forEach((endpoint, index) => {
+                    if (index === 0) tryEndpoint(endpoint);
+                    else timers.push(setTimeout(() => tryEndpoint(endpoint), index * 1000));
+                });
+                timers.push(setTimeout(() => finish(false), 5000));
             });
         } catch {
             return false;
@@ -140,7 +143,7 @@ class ErrorHandler {
             );
         }
 
-        const urlPattern = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be|music\.youtube\.com)\/.+/i;
+        const urlPattern = /^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\/.+/i;
         if (!urlPattern.test(url)) {
             throw this.createError(
                 this.errorTypes.VALIDATION,
@@ -170,9 +173,9 @@ class ErrorHandler {
                 fs.mkdirSync(dir, { recursive: true });
             }
 
-            const testFile = path.join(dir, '.test-write');
+            const testFile = path.join(dir, `.test-write-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
             fs.writeFileSync(testFile, 'test');
-            fs.unlinkSync(testFile);
+            try { fs.unlinkSync(testFile); } catch {}
 
             return true;
         } catch (error) {

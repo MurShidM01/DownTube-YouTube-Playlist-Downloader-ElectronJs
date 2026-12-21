@@ -1,70 +1,26 @@
-const fs = require('fs');
-const { spawn } = require('child_process');
 const ErrorHandler = require('./errorHandler');
 const RetryManager = require('./retryManager');
 const { findExecutable } = require('./dependencyService');
 const { getCookiesArgs } = require('./settingsService');
+const { getProxyArgs } = require('./proxyService');
+const { getJsRuntimeArgs, runYtDlpWithFallback } = require('./ytdlpRuntime');
 
-const jsRuntimeArgs = ['--js-runtimes', 'node'];
-
-async function probeFormats(url) {
-    return new Promise((resolve) => {
-        try {
-            const ytdlpPath = findExecutable(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
-            const cookiesArgs = getCookiesArgs();
-            const proc = spawn(ytdlpPath, [...cookiesArgs, ...jsRuntimeArgs, '-F', url], { stdio: ['ignore', 'pipe', 'pipe'] });
-            let out = '';
-            let err = '';
-            proc.stdout.on('data', d => { out += d.toString(); });
-            proc.stderr.on('data', d => { err += d.toString(); });
-            proc.on('close', () => {
-                const lines = out.split(/\r?\n/);
-                const videoFormats = [];
-                const audioFormats = [];
-                for (const line of lines) {
-                    const mVideo = line.match(/^(\s*\d+)\s+\S+\s+mp4\s+(\d+)x(\d+)/i);
-                    if (mVideo) {
-                        const itag = mVideo[1].trim();
-                        const height = parseInt(mVideo[3], 10);
-                        videoFormats.push({ itag, height });
-                        continue;
-                    }
-                    const audioOnly = /audio only/i.test(line);
-                    if (audioOnly) {
-                        const idMatch = line.match(/^(\s*\d+)/);
-                        const kbMatch = line.match(/(\d+)\s*k(?!i)/i);
-                        if (idMatch && kbMatch) {
-                            const itag = idMatch[1].trim();
-                            const kbps = parseInt(kbMatch[1], 10);
-                            if (!Number.isNaN(kbps)) audioFormats.push({ itag, kbps });
-                        }
-                        continue;
-                    }
-                }
-                const heights = Array.from(new Set(videoFormats.map(v => v.height))).sort((a, b) => a - b);
-                const kbpsList = Array.from(new Set(audioFormats.map(a => a.kbps))).sort((a, b) => a - b);
-                resolve({ ok: true, videoHeights: heights, audioKbps: kbpsList });
-            });
-            proc.on('error', () => resolve({ ok: false, message: 'yt-dlp not found or failed' }));
-        } catch (e) {
-            resolve({ ok: false, message: e?.message || String(e) });
-        }
-    });
+function getYtDlpPath() {
+    return findExecutable(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 }
 
-async function handleProbeFormats(url) {
+function isPlaylistUrl(rawUrl) {
     try {
-        await ErrorHandler.validateUrl(url);
-        return await RetryManager.withRetry(async () => {
-            return await probeFormats(url);
-        }, 2, 1000);
-    } catch (error) {
-        await ErrorHandler.handleError(error, 'probe-formats');
-        return {
-            ok: false,
-            message: ErrorHandler.getErrorMessage(error),
-            errorType: error.type || ErrorHandler.errorTypes.UNKNOWN
-        };
+        const url = new URL(rawUrl);
+        const pathname = url.pathname.toLowerCase();
+        if (pathname.startsWith('/playlist')) return true;
+        const hasVideoId = url.searchParams.has('v')
+            || pathname.startsWith('/shorts/')
+            || pathname.startsWith('/live/')
+            || pathname.startsWith('/embed/');
+        return url.searchParams.has('list') && !hasVideoId;
+    } catch {
+        return false;
     }
 }
 
@@ -81,60 +37,85 @@ function pickPlaylistThumbnail(json) {
     const thumb = pickThumbnail(json);
     if (thumb) return thumb;
     if (Array.isArray(json?.entries) && json.entries.length) {
-        const first = json.entries.find(e => e && (e.id || e.url)) || json.entries[0];
+        const first = json.entries.find((e) => e && (e.id || e.url)) || json.entries[0];
         const id = first?.id || '';
         if (id) return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
     }
     return '';
 }
 
-async function fetchJson(ytdlpPath, args) {
-    return new Promise((resolve, reject) => {
-        const proc = spawn(ytdlpPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-        let out = '';
-        let err = '';
+function summarizeStderr(stderr, fallback) {
+    const lines = String(stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return lines.slice(-3).join('; ') || fallback;
+}
 
-        let activityTimeout;
-        const resetActivityTimeout = () => {
-            if (activityTimeout) clearTimeout(activityTimeout);
-            activityTimeout = setTimeout(() => {
-                console.error('[fetch-info] No data received for 60 seconds, aborting');
-                try { proc.kill(); } catch {}
-                reject(new Error('Request timeout - the URL may be invalid or unavailable'));
-            }, 60000);
-        };
-
-        resetActivityTimeout();
-
-        proc.stdout.on('data', d => {
-            out += d.toString();
-            resetActivityTimeout();
-        });
-        proc.stderr.on('data', d => {
-            err += d.toString();
-            resetActivityTimeout();
-        });
-
-        proc.on('close', (code) => {
-            if (activityTimeout) clearTimeout(activityTimeout);
-            if (code !== 0) {
-                console.error(`[fetch-info] yt-dlp failed with code ${code}: ${err || 'Unknown error'}`);
-                reject(new Error(err || 'yt-dlp failed'));
-                return;
-            }
-            try {
-                const json = JSON.parse(out || '{}');
-                resolve(json);
-            } catch {
-                reject(new Error('Failed to parse video information. The URL may be invalid or the video may be unavailable.'));
-            }
-        });
-
-        proc.on('error', (error) => {
-            if (activityTimeout) clearTimeout(activityTimeout);
-            reject(new Error(`yt-dlp failed to run: ${error.message}`));
-        });
+async function probeFormats(url) {
+    const ytdlpPath = getYtDlpPath();
+    const args = [
+        '-F',
+        '--no-playlist',
+        ...getProxyArgs(),
+        ...getCookiesArgs(),
+        ...getJsRuntimeArgs(),
+        url
+    ];
+    const { code, stdout, stderr } = await runYtDlpWithFallback(ytdlpPath, args, {
+        timeoutMs: 45000,
+        inactivityMs: 30000
     });
+    if (code !== 0) {
+        throw new Error(summarizeStderr(stderr, `yt-dlp exited with code ${code}`));
+    }
+
+    const videoFormats = [];
+    const audioFormats = [];
+    for (const line of stdout.split(/\r?\n/)) {
+        const mVideo = line.match(/^(\s*\d+)\s+\S+\s+mp4\s+(\d+)x(\d+)/i);
+        if (mVideo) {
+            videoFormats.push({ itag: mVideo[1].trim(), height: parseInt(mVideo[3], 10) });
+            continue;
+        }
+        if (/audio only/i.test(line)) {
+            const idMatch = line.match(/^(\s*\d+)/);
+            const kbMatch = line.match(/(\d+)\s*k(?!i|\s*h)/i);
+            if (idMatch && kbMatch) {
+                const kbps = parseInt(kbMatch[1], 10);
+                if (!Number.isNaN(kbps)) audioFormats.push({ itag: idMatch[1].trim(), kbps });
+            }
+        }
+    }
+    const heights = Array.from(new Set(videoFormats.map((v) => v.height).filter(Boolean))).sort((a, b) => a - b);
+    const kbpsList = Array.from(new Set(audioFormats.map((a) => a.kbps).filter(Boolean))).sort((a, b) => a - b);
+    return { ok: true, videoHeights: heights, audioKbps: kbpsList };
+}
+
+async function handleProbeFormats(url) {
+    try {
+        await ErrorHandler.validateUrl(url);
+        return await RetryManager.withRetry(() => probeFormats(url), 2, 1000);
+    } catch (error) {
+        await ErrorHandler.handleError(error, 'probe-formats');
+        return {
+            ok: false,
+            message: ErrorHandler.getErrorMessage(error),
+            errorType: error.type || ErrorHandler.errorTypes.UNKNOWN
+        };
+    }
+}
+
+async function fetchJson(ytdlpPath, args) {
+    const { code, stdout, stderr } = await runYtDlpWithFallback(ytdlpPath, args, {
+        timeoutMs: 90000,
+        inactivityMs: 45000
+    });
+    if (code !== 0) {
+        throw new Error(summarizeStderr(stderr, 'yt-dlp failed'));
+    }
+    try {
+        return JSON.parse(stdout || '{}');
+    } catch {
+        throw new Error('Failed to parse video information. The URL may be invalid or the video may be unavailable.');
+    }
 }
 
 async function handleFetchInfo(url) {
@@ -142,33 +123,42 @@ async function handleFetchInfo(url) {
         await ErrorHandler.validateUrl(url);
 
         return await RetryManager.withRetry(async () => {
-            const ytdlpPath = findExecutable(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+            const ytdlpPath = getYtDlpPath();
             const cookiesArgs = getCookiesArgs();
             const hasCookies = cookiesArgs.length > 0;
+            const commonArgs = [...getProxyArgs(), ...cookiesArgs, ...getJsRuntimeArgs()];
 
-            if (!fs.existsSync(ytdlpPath)) {
+            if (!ytdlpPath) {
                 throw ErrorHandler.createError(
                     ErrorHandler.errorTypes.PROCESS,
                     'yt-dlp not found. Please ensure the application is properly installed.',
-                    { ytdlpPath },
+                    {},
                     false
                 );
             }
 
             try {
-                const flat = await fetchJson(ytdlpPath, [...cookiesArgs, ...jsRuntimeArgs, '-J', '--flat-playlist', url]);
-                if (Array.isArray(flat.entries)) {
+                if (isPlaylistUrl(url)) {
+                    const flat = await fetchJson(ytdlpPath, [...commonArgs, '-J', '--flat-playlist', url]);
+                    const entries = (Array.isArray(flat.entries) ? flat.entries : [])
+                        .filter((e) => e && e.id && e._type !== 'playlist')
+                        .map((e) => ({
+                            id: e.id,
+                            url: e.url || `https://www.youtube.com/watch?v=${e.id}`,
+                            title: e.title || `Video ${e.id}`
+                        }));
                     return {
                         ok: true,
                         type: 'playlist',
-                        count: flat.entries.length,
+                        count: entries.length,
                         title: flat.title || '',
                         uploader: flat.uploader || flat.channel || '',
-                        thumbnail: pickPlaylistThumbnail(flat)
+                        thumbnail: pickPlaylistThumbnail(flat),
+                        entries
                     };
                 }
 
-                const full = await fetchJson(ytdlpPath, [...cookiesArgs, ...jsRuntimeArgs, '-J', url]);
+                const full = await fetchJson(ytdlpPath, [...commonArgs, '-J', '--no-playlist', url]);
                 return {
                     ok: true,
                     type: 'video',
@@ -182,9 +172,11 @@ async function handleFetchInfo(url) {
             } catch (err) {
                 const errMsg = err?.message || String(err);
                 if (/sign in/i.test(errMsg)) {
-                    throw new Error(hasCookies
-                        ? 'This video requires signing in to YouTube. Your cookies may be expired.'
+                    const signInError = new Error(hasCookies
+                        ? 'This video requires signing in to YouTube. Your cookies may be expired. Refresh them in Settings.'
                         : 'This video requires signing in to YouTube. Add cookies in Settings to continue.');
+                    signInError.noRetry = true;
+                    throw signInError;
                 }
                 throw err;
             }
@@ -201,5 +193,6 @@ async function handleFetchInfo(url) {
 
 module.exports = {
     handleProbeFormats,
-    handleFetchInfo
+    handleFetchInfo,
+    isPlaylistUrl
 };
