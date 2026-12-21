@@ -1,7 +1,8 @@
 node_modules/
 dist/
 out/
-build/
+build/*
+!build/installer.nsh
 release/
 *.log
 npm-debug.log*
