@@ -1,337 +1,416 @@
 <div align="center">
 
-# 🎬 DownTube
+# DownTube
 
-### **Professional YouTube Video & Playlist Downloader**
+### YouTube Video & Playlist Downloader for Windows and Linux
 
-[![Platform](https://img.shields.io/badge/Platform-Windows-blue?style=for-the-badge&logo=windows)](https://www.microsoft.com/windows)
-[![Architecture](https://img.shields.io/badge/Architecture-64bit%20%7C%2032bit-green?style=for-the-badge&logo=windows)](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases)
-[![License](https://img.shields.io/badge/License-ISC-blue?style=for-the-badge)](LICENSE)
-[![Electron](https://img.shields.io/badge/Electron-Latest-orange?style=for-the-badge&logo=electron)](https://electronjs.org/)
+[![Latest Release](https://img.shields.io/github/v/release/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs?style=for-the-badge&label=Latest%20Release)](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/release.yml?style=for-the-badge&label=Release%20Build)](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/actions/workflows/release.yml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0f172a?style=for-the-badge&logo=linux&logoColor=white)](#supported-platforms)
+[![License](https://img.shields.io/github/license/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs?style=for-the-badge)](LICENSE)
 
-*A powerful desktop application built with Electron.js for seamless YouTube content downloading*
+**DownTube** is a free, open-source desktop application for downloading **YouTube videos and playlists** as **MP4**, **MP3**, or **3GP** on **Windows and Linux**. It combines **aria2c** and **yt-dlp** with **FFmpeg** to deliver fast, resumable downloads, real format discovery, playlist batch downloading, and an in-app video-to-audio converter.
 
-[🚀 **Download Latest Release**](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) • [📖 **Documentation**](#-features) • [🐛 **Report Issues**](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/issues)
-
-
-</div>
-
----
-
-## ✨ **Why Choose DownTube?**
-
-<div align="center">
-
-| 🎯 **Feature** | 💡 **Description** |
-|:---:|:---|
-| **🚀 Lightning Fast** | Optimized download engine with parallel processing |
-| **🎨 Modern UI** | Beautiful, responsive interface with multiple themes |
-| **🔒 Professional** | Enterprise-grade error handling and stability |
-| **📱 Cross-Platform** | Native Windows experience with modern controls |
-| **🔄 Auto-Updates** | Smart update system with GitHub integration |
+[Download Latest Release](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) · [Installation Guide](INSTALLATION.md) · [Report an Issue](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/issues)
 
 </div>
 
 ---
 
-## 🌟 **Core Features**
+## Table of Contents
 
-### 🎥 **Video Downloads**
-- **Multiple Formats**: MP4 (video) or MP3 (audio only)
-- **Quality Selection**: From 144p to stunning 4K resolution
-- **Batch Processing**: Download multiple videos simultaneously
-- **Progress Tracking**: Real-time progress with speed and ETA
-
-### 📚 **Playlist Support**
-- **Smart Range Selection**: Download specific portions of playlists
-- **Concurrent Downloads**: Up to 3 items simultaneously
-- **Playlist Analysis**: Preview content before downloading
-- **Metadata Preservation**: Keep original titles and descriptions
-
-### 🎨 **Professional Interface**
-- **Modern Design**: Clean, intuitive user experience
-- **Theme Engine**: Multiple color schemes and customization
-- **Responsive Layout**: Optimized for all screen sizes
-- **Frameless Window**: Contemporary window controls
+- [Overview](#overview)
+- [Features](#features)
+- [Supported Platforms](#supported-platforms)
+- [Supported Formats & Quality](#supported-formats--quality)
+- [Download & Installation](#download--installation)
+- [How to Download YouTube Videos and Playlists](#how-to-download-youtube-videos-and-playlists)
+- [YouTube Cookies & Sign-In](#youtube-cookies--sign-in)
+- [Proxy & Network Settings](#proxy--network-settings)
+- [Video to Audio Converter](#video-to-audio-converter)
+- [Settings & Customization](#settings--customization)
+- [Architecture & Tech Stack](#architecture--tech-stack)
+- [Build From Source](#build-from-source)
+- [Release Process (GitHub Actions)](#release-process-github-actions)
+- [Troubleshooting & FAQ](#troubleshooting--faq)
+- [Contributing](#contributing)
+- [License & Legal](#license--legal)
+- [Acknowledgments](#acknowledgments)
 
 ---
 
-## 🚀 **Quick Start**
+## Overview
 
-### 📥 **Download & Install**
+DownTube is a desktop YouTube downloader built with Electron, React, and Tailwind CSS. It gives you a clean, modern interface for:
 
-<div align="center">
+- Downloading single YouTube videos or entire playlists.
+- Choosing real video resolutions and audio bitrates discovered from the video itself.
+- Extracting audio as MP3 with standard bitrates (128 kbps default).
+- Converting videos to 3GP (176×144 H.263 + AMR-NB audio) for keypad and feature phones.
+- Pausing, resuming, and cancelling downloads with automatic pause/resume when the network drops.
+- Downloading videos that require cookies or sign-in, using a cookies file or cookies read directly from a supported browser.
+- Converting local video files to MP3, M4A, or WAV without downloading them again.
 
-| **Architecture** | **Download Link** | **File Size** |
-|:---:|:---|:---:|
-| **64-bit** | [📦 DownTube-64bit.exe](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) | ~80 MB |
-| **32-bit** | [📦 DownTube-32bit.exe](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) | ~70 MB |
+---
 
-</div>
+## Features
 
-### 🔧 **Development Setup**
+### YouTube Video Downloads
+- **Multiple output formats:** MP4 (video + audio), MP3 (audio only), and 3GP (keypad / feature phones).
+- **Real format discovery:** Resolutions and audio bitrates are probed from the actual video, not a fixed list.
+- **Quality selection:** Pick a specific resolution or bitrate, or let **Auto** choose the best available format.
+- **Batch downloads:** Download multiple videos with a configurable concurrency limit.
+
+### YouTube Playlist Downloads
+- **Full playlist analysis:** Preview playlist title, channel, and video count before downloading.
+- **Infinite scroll:** Videos load in batches as you scroll through large playlists.
+- **Select all / select subset:** Select the entire playlist or only the videos you want.
+- **Batch download selected:** Queue all selected videos in one action.
+
+### Resilient Dual-Engine Downloading
+- **aria2c RPC engine:** Native pause, resume, cancel, and multi-connection downloads on Windows; used when aria2c is available on Linux.
+- **yt-dlp fallback engine:** Automatically takes over if aria2c cannot handle a stream (for example HLS streams) or is unavailable.
+- **Pause, resume, and cancel:** Works with both engines; yt-dlp downloads resume with `--continue` on Windows.
+- **Network monitoring:** Checks connectivity periodically and auto-pauses active downloads when the connection is lost, then resumes auto-paused downloads when it returns.
+- **Session recovery:** Pending downloads are restored as paused items after restarting the app.
+- **Concurrency control:** Queue 1–10 simultaneous downloads from Settings.
+
+### 3GP Output for Keypad Phones
+- Converts video to **QCIF 176×144 H.263** at 15 fps with **AMR-NB 8 kHz mono** audio.
+- Output is saved in its own `DownTube-3GP` folder so feature-phone files stay separate from regular videos.
+
+### Video to Audio Converter
+- Convert local video files to **MP3**, **M4A (AAC)**, or **WAV**.
+- MP3 bitrates from 64 to 320 kbps, with **128 kbps** as the default.
+- Live conversion progress and recent conversion history.
+
+### YouTube Authentication & Network Support
+- **Cookies file:** Use a Netscape `cookies.txt` file or a JSON cookie export (converted automatically).
+- **Cookies from browser:** Read cookies directly from Chrome, Edge, Firefox, Brave, Opera, Chromium, or Vivaldi.
+- **Bot-check fallback:** If YouTube asks to confirm you are not a bot, DownTube retries with an alternate player client before asking for cookies.
+- **Proxy support:** HTTP, HTTPS, and SOCKS5 proxies with optional authentication, a built-in proxy test, and reconnect action.
+
+### Desktop Experience
+- **Modern UI:** Flat, responsive interface with light and dark themes and selectable fonts.
+- **Frameless window:** Rounded, theme-aware desktop window with a custom title bar.
+- **Splash screen:** Shows dependency download progress on first launch with a minimize button.
+- **Multi-window:** Launching the app again opens an additional window.
+- **Download history:** Recent downloads with thumbnails and quick access to files.
+- **Update checks:** Checks GitHub Releases for newer versions and notifies you in-app.
+- **Deep links:** Supports `downtube://` links to open the app with a YouTube URL and optional format.
+
+---
+
+## Supported Platforms
+
+| Platform | Architecture | Package | Status |
+|:---|:---|:---|:---|
+| **Windows 10 / 11** | x64 | NSIS installer (`.exe`) | Supported |
+| **Linux** | x64 | AppImage, Debian package (`.deb`) | Supported |
+| **macOS** | — | — | Not currently supported |
+
+**Platform notes**
+- On **Windows**, DownTube automatically downloads and validates `yt-dlp`, `FFmpeg`, and `aria2c` on first launch.
+- On **Linux**, DownTube automatically downloads `yt-dlp` and `FFmpeg`; it uses the system `aria2c` when installed and otherwise runs downloads through the yt-dlp engine.
+- **macOS** is not supported: the current build configuration and dependency bootstrap target Windows and Linux only.
+
+### System Requirements
+- **OS:** Windows 10 or later (64-bit) or a modern 64-bit Linux desktop distribution.
+- **Network:** Internet access on first launch to download the required tools (`yt-dlp`, `FFmpeg`, and `aria2c` on Windows).
+- **Storage:** Free disk space for the downloaded media and bundled tools.
+
+---
+
+## Supported Formats & Quality
+
+| Format | Type | Details | Output Folder |
+|:---|:---|:---|:---|
+| **MP4** | Video + audio | Resolution chosen from the real formats offered by the video (up to the maximum available, e.g. 4K when provided) | `DownTube-Videos` |
+| **MP3** | Audio only | Standard MP3 bitrates from 32 to 320 kbps; default is **128 kbps** | `DownTube-Audios` |
+| **3GP** | Video + audio | Converted to 176×144 H.263 video at 15 fps + AMR-NB 8 kHz mono audio | `DownTube-3GP` |
+
+Output folders are created inside your configured output directory. The default output directory is `Downloads/DownTube` in your home folder.
+
+---
+
+## Download & Installation
+
+### Windows
+1. Open the [Releases](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) page and download the latest Windows installer (`DownTube-Setup-*-x64.exe`).
+2. Run the installer and choose an installation directory.
+3. Launch **DownTube** from the desktop shortcut or Start Menu.
+4. On first launch, the splash screen downloads and verifies the required tools automatically.
+
+### Linux
+1. Open the [Releases](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) page and download either the **AppImage** or the **`.deb`** package.
+2. Run the AppImage:
+   ```bash
+   chmod +x DownTube-*.AppImage
+   ./DownTube-*.AppImage
+   ```
+   Or install the Debian package:
+   ```bash
+   sudo apt install ./DownTube-*.deb
+   ```
+3. Launch **DownTube** and let the first-run setup download `yt-dlp` and `FFmpeg`.
+4. Optionally install `aria2c` through your distribution's package manager to enable the aria2c download engine.
+
+For more details, see [INSTALLATION.md](INSTALLATION.md).
+
+---
+
+## How to Download YouTube Videos and Playlists
+
+1. **Paste a URL** — Paste a YouTube video or playlist link into the input field, or use the clipboard paste button.
+2. **Fetch information** — Press **Enter** or click **Fetch**. DownTube shows the video or playlist preview.
+3. **Open download options** — Click **Download Video** for a single video, or select videos in a playlist and click **Download Selected**.
+4. **Choose a format and quality** — Pick **MP4**, **MP3**, or **3GP** and select a quality from the list discovered for that video.
+5. **Start the download** — Click **Start Download**. Progress, speed, size, and ETA appear on the **Downloads** page.
+6. **Control downloads** — Pause, resume, cancel individual downloads, or use **Pause All** / **Start All**.
+
+### Deep Links
+DownTube registers the `downtube://` protocol:
+
+```
+downtube://download?url=<youtube-url>&format=mp4&autoStart=true
+```
+
+Supported `format` values: `mp4`, `mp3`, `3gp`.
+
+---
+
+## YouTube Cookies & Sign-In
+
+Some videos require a signed-in YouTube session (age-restricted, private, members-only, or bot-protected videos).
+
+1. Open **Settings → YouTube cookies**.
+2. Choose one or both options:
+   - **Cookies file:** Select a `cookies.txt` (Netscape format) or a JSON cookie export.
+   - **Cookies from a browser:** Pick Chrome, Edge, Firefox, Brave, Opera, Chromium, or Vivaldi after signing in to YouTube in that browser.
+3. Save settings and retry the download.
+
+If YouTube responds with a sign-in or bot check, DownTube first retries with an alternate player client. If the video still requires authentication, the app shows a clear message with a shortcut to open Settings.
+
+---
+
+## Proxy & Network Settings
+
+- **Proxy types:** HTTP, HTTPS, and SOCKS5.
+- **Authentication:** Optional username and password.
+- **Test Proxy:** Checks connectivity through the configured proxy against multiple endpoints.
+- **Reconnect:** Re-runs the connectivity check through the current proxy.
+- **Connectivity monitor:** Periodically checks the connection and auto-pauses active downloads when offline, then resumes auto-paused downloads when the connection is restored.
+
+---
+
+## Video to Audio Converter
+
+The **Converter** page extracts audio from local video files:
+
+- **Formats:** MP3 (default), M4A (AAC), WAV.
+- **Bitrates:** 64, 96, 128, 160, 192, 256, 320 kbps (MP3 default is 128 kbps; WAV is uncompressed).
+- **Multiple files:** Add one or more video files and convert them in sequence.
+- **Progress tracking:** Active conversions and recent results are shown in the app.
+
+---
+
+## Settings & Customization
+
+| Setting | Options |
+|:---|:---|
+| **Theme** | Light, Dark |
+| **Font** | Ubuntu, Poppins, Inter, Geist Mono, System |
+| **Output directory** | Any writable folder (default `Downloads/DownTube`) |
+| **Concurrency** | 1–10 simultaneous downloads (default 3) |
+| **YouTube cookies** | Cookies file and/or browser cookies source |
+| **Proxy** | HTTP / HTTPS / SOCKS5 with optional authentication |
+| **Completion behavior** | Show completion dialog, open output folder on completion |
+| **Updates** | Check for updates and view release notes |
+
+---
+
+## Architecture & Tech Stack
+
+| Layer | Technology | Purpose |
+|:---|:---|:---|
+| **Desktop shell** | Electron | Cross-platform desktop runtime, windows, IPC, deep links |
+| **Renderer UI** | React + Tailwind CSS | Interface, state, and styling |
+| **Build tooling** | Vite | Renderer bundling and dev server |
+| **Download engines** | yt-dlp + aria2c | Format discovery, stream downloads, fallback engine |
+| **Media processing** | FFmpeg | MP4 merging, MP3 extraction, 3GP transcoding |
+| **Icons** | Lucide (`react-icons`) | UI iconography |
+| **Packaging** | electron-builder | Windows NSIS and Linux AppImage / `.deb` packages |
+| **CI/CD** | GitHub Actions | Automated multi-platform builds and GitHub Releases |
+
+### Project Structure
+
+```
+electron/
+├── main/
+│   ├── app.js                  # App lifecycle, windows, protocol, update checks
+│   ├── index.js                # Main entry
+│   ├── ipc/                    # IPC handlers
+│   ├── services/               # Dependencies, downloads, conversion, proxy, cookies
+│   └── windows/                # Main and splash windows
+├── preload.js                  # Renderer preload bridge
+├── preloadSplash.js            # Splash preload bridge
+└── renderer/splash.html        # Splash screen
+src/
+├── app/                        # App shell
+├── components/                 # Shared UI components
+├── hooks/                      # React hooks
+├── pages/                      # Home, Downloads, Converter, Settings
+├── services/                   # Renderer API bridge
+├── styles/                     # Global styles
+└── utils/                      # Utilities
+```
+
+### Security & Reliability
+- Context isolation enabled with a minimal preload API.
+- Content Security Policy applied to the production renderer build.
+- Output directory validation with clear permission and disk-space errors.
+- Automatic cleanup of partial and temporary files for cancelled or failed downloads.
+- Atomic JSON writes for settings and history.
+
+---
+
+## Build From Source
+
+### Prerequisites
+- **Node.js** (CI builds use Node.js 22)
+- **npm**
+- Platform build tools required by electron-builder for your target OS
+
+### Setup
+
 ```bash
 # Clone the repository
 git clone https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs.git
-
-# Navigate to project directory
 cd DownTube-YouTube-Playlist-Downloader-ElectronJs
 
 # Install dependencies
 npm install
+```
 
-# Start development server
+### Development
+
+```bash
+# Start the Vite dev server and Electron with hot reload
+npm run dev
+
+# Run Electron against an already-built renderer
+npx vite build
 npm start
 ```
 
----
+### Build Installers
 
-## 📖 **Usage Guide**
-
-### 🎯 **Basic Download Workflow**
-
-<div align="center">
-
-```mermaid
-graph LR
-    A[📋 Paste URL] --> B[🔍 Fetch Info]
-    B --> C[🎨 Select Format]
-    C --> D[⚡ Choose Quality]
-    D --> E[🚀 Download]
-    E --> F[✅ Complete!]
-```
-
-</div>
-
-### 📋 **Step-by-Step Instructions**
-
-1. **🔗 URL Input**
-   - Paste YouTube video or playlist URL
-   - Support for various YouTube formats
-
-2. **🔍 Content Analysis**
-   - Click "Fetch" to analyze content
-   - View available formats and qualities
-   - Preview video information
-
-3. **🎨 Format Selection**
-   - **MP4**: High-quality video downloads
-   - **MP3**: Audio-only extraction
-   - Quality options from 144p to 4K
-
-4. **⚡ Download Process**
-   - Real-time progress monitoring
-   - Speed and ETA display
-   - Automatic error handling
-
----
-
-## 🛠️ **Advanced Features**
-
-### 🔄 **Smart Update System**
-- **Automatic Checks**: Daily background updates
-- **GitHub Integration**: Direct release notifications
-- **User Preferences**: Customizable update behavior
-- **Manual Control**: Check for updates anytime
-
-### 🚨 **Professional Error Handling**
-- **Network Detection**: Automatic connectivity monitoring
-- **File Validation**: Permission and space checking
-- **Process Management**: Robust external tool handling
-- **Retry Mechanism**: Automatic failure recovery
-
-### 📊 **Download Management**
-- **History Tracking**: Complete download records
-- **Progress Monitoring**: Individual item progress
-- **Concurrent Downloads**: Parallel processing
-- **Queue Management**: Organized download lists
-
----
-
-## 🎨 **Customization Options**
-
-### 🌈 **Theme Engine**
-- **Light Theme**: Clean, professional appearance
-- **Dark Theme**: Easy on the eyes
-- **Custom Colors**: Personalized color schemes
-- **Font Options**: Multiple typography choices
-
-### ⚙️ **Settings & Preferences**
-- **Output Directory**: Custom download locations
-- **Quality Defaults**: Preferred format settings
-- **Update Preferences**: Update behavior control
-- **Interface Options**: UI customization
-
----
-
-## 🔧 **Technical Architecture**
-
-### 🏗️ **System Requirements**
-
-| **Component** | **Minimum** | **Recommended** |
-|:---|:---|:---|
-| **OS** | Windows 10 (64-bit) | Windows 11 (64-bit) |
-| **RAM** | 4 GB | 8 GB+ |
-| **Storage** | 2 GB free space | 5 GB+ free space |
-| **Network** | Broadband internet | High-speed connection |
-
-### 🧩 **Technology Stack**
-
-<div align="center">
-
-| **Layer** | **Technology** | **Purpose** |
-|:---:|:---|:---|
-| **🎨 Frontend** | HTML5 + CSS3 + JavaScript | Modern, responsive UI |
-| **🖥️ Desktop** | Electron.js | Cross-platform desktop app |
-| **📥 Download** | yt-dlp | YouTube content engine |
-| **🎬 Media** | FFmpeg | Video/audio processing |
-| **🎯 Styling** | Tailwind CSS | Utility-first CSS framework |
-
-</div>
-
----
-
-## 📊 **Performance Metrics**
-
-### ⚡ **Download Speeds**
-- **HD Videos**: Up to 50 Mbps
-- **4K Content**: Up to 100 Mbps
-- **Audio Files**: Up to 10 Mbps
-- **Batch Processing**: 3x faster than sequential
-
-### 🔄 **System Efficiency**
-- **Memory Usage**: < 200 MB RAM
-- **CPU Usage**: < 10% during downloads
-- **Startup Time**: < 3 seconds
-- **Update Checks**: < 1 second
-
----
-
-## 🚨 **Error Handling & Support**
-
-### 🛡️ **Comprehensive Error Management**
-
-| **Error Type** | **Detection** | **Resolution** |
-|:---|:---|:---|
-| **🌐 Network** | Automatic connectivity checks | Retry with exponential backoff |
-| **💾 File System** | Permission and space validation | User-guided resolution |
-| **⚙️ Process** | External tool verification | Automatic cleanup and restart |
-| **📝 Validation** | Input format checking | Clear error messages |
-
-### 📋 **Error Logging**
-```
-📁 Location: %APPDATA%/DownTube/logs/
-📄 Format: error-YYYY-MM-DD.log
-🔍 Content: Timestamp, Context, Message, Stack Trace
-```
-
----
-
-## 🔄 **Update System**
-
-### 🚀 **Automatic Updates**
-- **Daily Checks**: Background update monitoring
-- **Smart Notifications**: Non-intrusive alerts
-- **User Preferences**: Remember update choices
-- **Manual Control**: Check updates anytime
-
-### 📋 **Update Options**
-
-| **Option** | **Description** | **Behavior** |
-|:---|:---|:---|
-| **📥 Download** | Get latest version | Opens GitHub release page |
-| **⏰ Remind Later** | Check again later | Reschedules for tomorrow |
-| **⏭️ Skip Version** | Ignore this version | Won't show again |
-| **🚫 Don't Show** | Disable updates | Never show updates |
-
----
-
-## 🤝 **Contributing**
-
-We welcome contributions from the community! Here's how you can help:
-
-### 🛠️ **Development Setup**
 ```bash
-# Fork and clone
-git clone https://github.com/YOUR_USERNAME/DownTube-YouTube-Playlist-Downloader-ElectronJs.git
-
-# Create feature branch
-git checkout -b feature/amazing-feature
-
-# Make changes and commit
-git commit -m "Add amazing feature"
-
-# Push and create PR
-git push origin feature/amazing-feature
+# Build the renderer and platform installers into release/
+npm run build
 ```
 
-### 📋 **Contribution Guidelines**
-- 🐛 **Bug Reports**: Detailed issue descriptions
-- 💡 **Feature Requests**: Clear use case explanations
-- 🔧 **Code Contributions**: Follow existing patterns
-- 📖 **Documentation**: Improve clarity and examples
+On **Windows** this produces the NSIS installer. On **Linux** this produces the AppImage and `.deb` package.
 
 ---
 
-## 📄 **License & Legal**
+## Release Process (GitHub Actions)
 
-### 📜 **License Information**
-This project is licensed under the **ISC License** - see the [LICENSE](LICENSE) file for details.
+The [Release workflow](.github/workflows/release.yml) builds installers and publishes a GitHub Release automatically.
 
-### ⚖️ **Legal Notice**
-- **Personal Use Only**: This application is for personal use
-- **YouTube Terms**: Please respect YouTube's terms of service
-- **Copyright**: Respect copyright laws and content ownership
-- **Fair Use**: Use responsibly and ethically
+### Trigger a Release
+- **Tag push:** Push a version tag that matches `package.json` (for example `vX.Y.Z` where `X.Y.Z` is the version in `package.json`):
+  ```bash
+  git tag v<version>
+  git push origin v<version>
+  ```
+- **Manual run:** Open **Actions → Release → Run workflow**. The tag defaults to `v<version from package.json>`.
+
+### What the Workflow Does
+1. Validates that the release tag matches the `package.json` version.
+2. Builds the Windows installer on `windows-latest` and Linux AppImage + `.deb` packages on `ubuntu-latest`.
+3. Uploads the build artifacts and generates `SHA256SUMS.txt`.
+4. Publishes a GitHub Release for the version tag with release notes and all assets.
 
 ---
 
-## 🙏 **Acknowledgments**
+## Troubleshooting & FAQ
 
-<div align="center">
+### Why does DownTube ask for cookies or sign-in?
+YouTube may require a signed-in session for some videos. Add a cookies file or select cookies from a browser in **Settings → YouTube cookies**, then retry. DownTube also retries with an alternate player client automatically before showing the sign-in message.
 
-| **Project** | **Purpose** | **License** |
+### Which browsers can DownTube read cookies from?
+Chrome, Edge, Firefox, Brave, Opera, Chromium, and Vivaldi.
+
+### What is 3GP and why would I use it?
+3GP is a legacy mobile video format supported by keypad and feature phones. DownTube converts downloads to 176×144 H.263 video with AMR-NB audio and saves them in `DownTube-3GP`.
+
+### Why is the default MP3 bitrate 128 kbps?
+128 kbps is a widely supported standard MP3 bitrate that balances quality and file size for mobile and keypad devices. You can choose other standard bitrates from 32 to 320 kbps.
+
+### Can I download an entire YouTube playlist?
+Yes. Fetch a playlist URL, select the videos you want (or select all), open download options, and start the batch download.
+
+### Does DownTube work offline?
+DownTube needs an internet connection to download from YouTube and to fetch its tools on first launch. If you are offline and FFmpeg is already installed, the app opens in offline mode with only the Converter and Settings available. If FFmpeg is missing while offline, the splash screen asks you to reconnect so the required tools can be downloaded.
+
+### Is macOS supported?
+No. The current release pipeline and dependency setup support Windows and Linux only.
+
+### Where are my downloads saved?
+By default in `Downloads/DownTube`, split into `DownTube-Videos`, `DownTube-Audios`, and `DownTube-3GP`. You can change the output directory in Settings.
+
+### How do I update DownTube?
+Download the latest installer or package from the [Releases](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) page and install it over the existing version. Settings and history are preserved.
+
+---
+
+## Contributing
+
+Contributions are welcome.
+
+1. Fork the repository.
+2. Create a feature branch:
+   ```bash
+   git checkout -b feature/your-feature
+   ```
+3. Make your changes and test them locally (`npm run dev`, `npm run build`).
+4. Commit with clear messages and open a pull request.
+
+Please report bugs with steps to reproduce and include relevant logs or screenshots where possible.
+
+---
+
+## License & Legal
+
+This project is licensed under the **ISC License**. See [LICENSE](LICENSE) for details.
+
+- Use DownTube responsibly and respect YouTube's Terms of Service.
+- Respect copyright and content ownership. Only download content you are allowed to save.
+
+---
+
+## Acknowledgments
+
+| Project | Purpose | License |
 |:---|:---|:---|
-| **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** | YouTube download engine | Unlicense |
-| **[FFmpeg](https://ffmpeg.org/)** | Media processing | LGPL/GPL |
-| **[Electron](https://electronjs.org/)** | Desktop framework | MIT |
-| **[Tailwind CSS](https://tailwindcss.com/)** | CSS framework | MIT |
-
-</div>
-
----
-
-## 🆘 **Support & Community**
-
-### 📞 **Getting Help**
-- **🐛 Issues**: [GitHub Issues](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/issues)
-- **📥 Releases**: [GitHub Releases](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases)
-- **📖 Wiki**: [Project Wiki](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/wiki)
-- **💬 Discussions**: [GitHub Discussions](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/discussions)
-
-### 🌟 **Show Your Support**
-If you find DownTube useful, please consider:
-- ⭐ **Starring** the repository
-- 🔔 **Watching** for updates
-- 🐛 **Reporting** bugs
-- 💡 **Suggesting** features
-- 📢 **Sharing** with others
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | YouTube download engine | Unlicense |
+| [FFmpeg](https://ffmpeg.org/) | Media processing and transcoding | LGPL / GPL |
+| [aria2](https://aria2.github.io/) | Download engine | GPL-2.0 |
+| [Electron](https://electronjs.org/) | Desktop framework | MIT |
+| [React](https://reactjs.org/) | UI library | MIT |
+| [Tailwind CSS](https://tailwindcss.com/) | CSS framework | MIT |
+| [Vite](https://vitejs.dev/) | Build tooling | MIT |
+| [Lucide](https://lucide.dev/) | Icon library | ISC |
 
 ---
 
 <div align="center">
 
-## 🎉 **Ready to Get Started?**
+### Download DownTube
 
-[🚀 **Download DownTube Now**](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases)
+[Latest Release](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/releases) · [Issues](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs/issues) · [Source Code](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs)
 
-**Experience the future of YouTube downloading!**
-
----
-
-**Made with ❤️ by [MurShidM01](https://github.com/MurShidM01)**
-
-[![GitHub](https://img.shields.io/badge/GitHub-MurShidM01-181717?style=for-the-badge&logo=github)](https://github.com/MurShidM01)
-[![Project](https://img.shields.io/badge/Project-DownTube-1e40af?style=for-the-badge&logo=github)](https://github.com/MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs)
+Made by [MurShidM01](https://github.com/MurShidM01)
 
 </div>

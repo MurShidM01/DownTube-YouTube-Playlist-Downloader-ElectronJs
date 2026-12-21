@@ -1,165 +1,200 @@
 # DownTube Installation Guide
 
-## 📦 Building the Installer
+This guide covers building, installing, and uninstalling **DownTube** on Windows and Linux.
 
-To build the Windows installer, run:
+## Building the Installers
 
 ```bash
+# Install dependencies
+npm install
+
+# Build renderer + platform installers into release/
 npm run build
 ```
 
-This will create the installer in the `dist` folder.
+- On **Windows**, the build produces the NSIS installer (`DownTube-Setup-<version>-x64.exe`).
+- On **Linux**, the build produces an AppImage and a `.deb` package in `release/`.
 
-## 🎯 Installation Location
+## Windows Installation
 
 ### Default Installation Path
-When users install DownTube, it will be installed to:
+
 ```
 C:\Users\{username}\AppData\Local\Programs\DownTube
 ```
 
 ### Installation Type
-- **User Installation** (not system-wide)
+- **Per-user installation** (not system-wide)
 - No administrator privileges required
 - Installs only for the current user
-- Users can change the installation directory during setup
+- The installation directory can be changed during setup
 
-## 📁 Application Structure
-
-After installation, the application structure will be:
+### Installed Application Structure
 
 ```
 C:\Users\{username}\AppData\Local\Programs\DownTube\
 ├── DownTube.exe              (Main application)
 ├── resources\
 │   └── app.asar              (Application code)
-├── bin\                      (Created on first run)
-│   ├── yt-dlp.exe           (Auto-downloaded)
-│   └── ffmpeg.exe           (Auto-downloaded)
+├── bin\                      (Created on first run when the install directory is writable)
+│   ├── yt-dlp.exe            (Auto-downloaded)
+│   ├── ffmpeg.exe            (Auto-downloaded)
+│   └── aria2c.exe            (Auto-downloaded)
 ├── locales\
 ├── chrome_100_percent.pak
 ├── chrome_200_percent.pak
-└── ... (other Electron files)
+└── ... (other Electron runtime files)
 ```
 
-## 🔧 Dependency Management
+## Linux Installation
 
-### Automatic Download
-On first launch, DownTube will automatically:
-1. Check for `yt-dlp.exe` and `ffmpeg.exe` in the `bin` folder
-2. If missing, download them from GitHub:
-   - **yt-dlp**: https://github.com/yt-dlp/yt-dlp/releases/latest
-   - **ffmpeg**: https://github.com/MurShidM01/YouTube-Playlist-Downloader-Application/releases
+Download the AppImage or `.deb` package from the Releases page.
 
-3. Save them to: `{InstallDir}\bin\`
+```bash
+# AppImage (portable)
+chmod +x DownTube-*.AppImage
+./DownTube-*.AppImage
+
+# Debian / Ubuntu package
+sudo apt install ./DownTube-*.deb
+```
+
+- `yt-dlp` and `FFmpeg` are downloaded automatically on first launch.
+- DownTube uses the system `aria2c` when it is installed (for example via your distribution's package manager); otherwise downloads use the yt-dlp engine.
+
+## Dependency Management
+
+On first launch, DownTube checks for `yt-dlp`, `FFmpeg`, and `aria2c` (Windows) in the application `bin` folder.
+
+If they are missing, DownTube downloads them from their official GitHub releases:
+
+- **yt-dlp:** https://github.com/yt-dlp/yt-dlp/releases/latest
+- **FFmpeg:** https://github.com/BtbN/FFmpeg-Builds/releases (Windows ZIP or Linux tar.xz)
+- **aria2c (Windows):** https://github.com/aria2/aria2/releases
 
 ### Storage Location
-- **Installed App**: `C:\Users\{username}\AppData\Local\Programs\DownTube\bin\`
-- **Development**: `%AppData%\Roaming\DownTube\bin\`
 
-All dependencies are stored locally within the application directory.
+- **Windows installed app:** `{InstallDir}\bin\` (falls back to `%APPDATA%\DownTube\bin\` when the install directory is not writable)
+- **Windows development:** `%APPDATA%\DownTube-Dev\bin\`
+- **Linux installed app:** `bin/` next to the executable when writable, otherwise `~/.config/DownTube/bin/`
+- **Linux development:** `~/.config/DownTube-Dev/bin/`
 
-## 🚀 Installer Features
+All tools are stored locally on your machine.
 
-### Setup Options
-- ✅ Custom installation directory selection
-- ✅ Desktop shortcut creation
-- ✅ Start Menu shortcut creation
-- ✅ Run application after installation
-- ✅ Clean uninstall (removes app data)
+## Installer Features (Windows)
 
-### File Name Format
+- Custom installation directory selection
+- Desktop shortcut creation
+- Start Menu shortcut creation
+- Option to run the application after installation
+- `downtube://` protocol registration
+- Clean uninstall that removes application data
+
+### Installer File Name Format
+
 ```
-DownTube-Setup-1.0.1.exe
+DownTube-Setup-<version>-x64.exe
 ```
 
-## 🗑️ Uninstallation
+## Uninstallation
 
-When uninstalling DownTube:
-1. All application files are removed from `%LOCALAPPDATA%\Programs\DownTube`
-2. Application data (settings, history) is removed from `%APPDATA%\DownTube`
-3. Desktop and Start Menu shortcuts are removed
+### Windows
+1. Application files are removed from `%LOCALAPPDATA%\Programs\DownTube`.
+2. Application data (settings, history) is removed from `%APPDATA%\DownTube`.
+3. Desktop and Start Menu shortcuts are removed.
 
-## 📝 User Data
+### Linux
+- **AppImage:** delete the AppImage file.
+- **Debian package:** run `sudo apt remove downtube`.
+- Remove the user data folder `~/.config/DownTube` if you also want to clear settings and history.
 
-Application settings and download history are stored separately:
+## User Data
+
+Application settings, history, pending downloads, and update-check data are stored in the Electron user data directory.
+
+**Windows**
 ```
 C:\Users\{username}\AppData\Roaming\DownTube\
 ├── settings.json
-└── history.json
+├── history.json
+├── pending-downloads.json
+└── last-update-check.json
 ```
 
-This allows settings to persist across reinstalls if desired.
+**Linux**
+```
+~/.config/DownTube/
+├── settings.json
+├── history.json
+├── pending-downloads.json
+└── last-update-check.json
+```
 
-## 🛠️ Development vs Production
+Development builds use a separate profile so they never collide with an installed copy:
+
+- **Windows:** `%APPDATA%\DownTube-Dev\`
+- **Linux:** `~/.config/DownTube-Dev/`
+
+## Development vs Production
 
 ### Development Mode
+
 ```bash
-npm start
+npm run dev   # Vite dev server + Electron
+npm start     # Electron against built dist/renderer
 ```
-- Uses: `%APPDATA%\Roaming\DownTube\bin\` for dependencies
-- Settings: `%APPDATA%\Roaming\DownTube\`
+
+Development builds use the `DownTube-Dev` profile and store tools in its `bin/` folder.
 
 ### Production (Installed)
-- Uses: `{InstallDir}\bin\` for dependencies
-- Settings: `%APPDATA%\Roaming\DownTube\`
 
-## 🔐 Permissions
+Installed builds use the `DownTube` profile and store tools in the application `bin/` folder when writable.
 
-### No Admin Required
-- Installation to `%LOCALAPPDATA%` doesn't require admin rights
-- Downloads to `bin` folder work without elevation
-- Safe for standard user accounts
+## Permissions
 
-### Write Permissions
-The application can write to:
-- Installation directory (`%LOCALAPPDATA%\Programs\DownTube\bin\`)
-- User data directory (`%APPDATA%\DownTube\`)
+- Installation under `%LOCALAPPDATA%` on Windows does not require administrator rights.
+- Downloads to the `bin` folder work without elevation.
+- On Linux, tools are stored in the user data directory when the installation directory is not writable.
+
+The application writes to:
+
+- The application `bin` directory (or the user data `bin` directory as a fallback)
+- The user data directory
 - User-selected download folders
 
-## 📊 Installation Statistics
-
-### Installer Size
-- **Setup file**: ~150 MB (includes Electron runtime)
-- **Installed size**: ~200 MB (including dependencies)
-
-### First Launch
-- Initial dependency download: ~80 MB (yt-dlp + ffmpeg)
-- Download time: 30-60 seconds (depends on internet speed)
-- Progress shown in splash screen
-
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Dependencies Not Downloading
-1. Check internet connection
-2. Retry from splash screen
-3. Manually download and place in: `{InstallDir}\bin\`
+1. Check your internet connection.
+2. Retry from the splash screen.
+3. On Windows, you can manually download `yt-dlp.exe`, `ffmpeg.exe`, and `aria2c.exe` and place them in `{InstallDir}\bin\`.
+4. On Linux, you can place `yt-dlp` and `ffmpeg` in `~/.config/DownTube/bin/` and make them executable (`chmod +x`).
 
 ### Permission Denied Error
-- Ensure installation directory is writable
-- Try running as administrator (one-time fix)
-- Check antivirus isn't blocking
+- Ensure the installation directory is writable.
+- Check that antivirus software is not blocking the downloaded tools.
+- On Linux, check ownership and permissions of the output directory.
 
 ### App Won't Start
-1. Check `yt-dlp.exe` and `ffmpeg.exe` exist in `bin` folder
-2. Verify they're not quarantined by antivirus
-3. Reinstall the application
+1. Verify that `yt-dlp` and `ffmpeg` exist in the `bin` folder (and `aria2c.exe` on Windows).
+2. Verify they are not quarantined by antivirus software.
+3. Reinstall the application.
 
-## 🔄 Updates
+## Updates
 
-### Auto-Update Check
-- Checks GitHub releases on startup
-- Notifies user if new version available
-- Manual download and install required
+### Update Check
+- Checks GitHub Releases on startup.
+- Notifies you in-app when a newer version is available.
+- Manual download and installation are required.
 
 ### Manual Update
-1. Download new installer
-2. Run installer (will upgrade existing installation)
-3. Settings and data are preserved
+1. Download the latest installer or package.
+2. Install it over the existing version.
+3. Settings and data are preserved.
 
-## 📋 Build Configuration
+## Build Configuration
 
-Key settings in `package.json`:
+Key packaging settings are defined in `package.json` and `electron-builder.config.cjs`:
 
 ```json
 {
@@ -167,26 +202,15 @@ Key settings in `package.json`:
     "appId": "com.ali.downtube",
     "productName": "DownTube",
     "nsis": {
-      "perMachine": false,           // User installation
-      "allowElevation": false,       // No admin required
+      "perMachine": false,
+      "allowElevation": false,
       "deleteAppDataOnUninstall": true
     }
   }
 }
 ```
 
-## 🎉 Complete!
-
-Your application is now configured to:
-- ✅ Install to `%LOCALAPPDATA%\Programs\DownTube`
-- ✅ Store dependencies in `{InstallDir}\bin\`
-- ✅ Work without admin privileges
-- ✅ Auto-download required tools on first run
-- ✅ Provide clean uninstallation
-
 ---
 
-**Version**: 1.0.1  
-**Author**: Ali Khan Jalbani  
-**License**: ISC
-
+**Author:** Ali Khan Jalbani  
+**License:** ISC
