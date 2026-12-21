@@ -316,21 +316,25 @@ On **Windows** this produces the NSIS installer. On **Linux** this produces the 
 
 ## Release Process (GitHub Actions)
 
-The [Release workflow](.github/workflows/release.yml) builds installers and publishes a GitHub Release automatically.
+The [Release workflow](.github/workflows/release.yml) automatically builds installers and publishes a GitHub Release for every commit pushed to `main`.
 
-### Trigger a Release
-- **Tag push:** Push a version tag that matches `package.json` (for example `vX.Y.Z` where `X.Y.Z` is the version in `package.json`):
-  ```bash
-  git tag v<version>
-  git push origin v<version>
-  ```
+### Automatic Triggers
+- **Push to `main`:** Runs on every commit. If `package.json` contains a new version, the workflow creates the matching tag (`v<version>`) and publishes a new release. If the version is unchanged, it refreshes the notes and assets on the existing release for that version.
+- **Version tag push:** Pushing a tag that matches `package.json` (for example `vX.Y.Z`) triggers the same build and release flow.
 - **Manual run:** Open **Actions → Release → Run workflow**. The tag defaults to `v<version from package.json>`.
 
 ### What the Workflow Does
 1. Validates that the release tag matches the `package.json` version.
 2. Builds the Windows installer on `windows-latest` and Linux AppImage + `.deb` packages on `ubuntu-latest`.
 3. Uploads the build artifacts and generates `SHA256SUMS.txt`.
-4. Publishes a GitHub Release for the version tag with release notes and all assets.
+4. Generates release notes with the changes since the previous version, a download table, installation steps, requirements, and links.
+5. Creates or updates the GitHub Release for the version tag with all assets.
+
+### Release Safety
+- Runs only on the canonical repository; fork runs do not publish releases.
+- Uses the default `GITHUB_TOKEN` with read-only permissions for builds and write access only for the release job.
+- Uses official GitHub actions with `persist-credentials: false`; no personal tokens or extra secrets are required.
+- Publishes only project build artifacts and reuses the existing release for the same version, so duplicate tags or releases are not created.
 
 ---
 

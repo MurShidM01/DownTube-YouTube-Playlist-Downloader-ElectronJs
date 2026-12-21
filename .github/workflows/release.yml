@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*.*.*'
   workflow_dispatch:
@@ -15,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-publish
   cancel-in-progress: false
 
 env:
@@ -36,6 +38,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -47,13 +51,14 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
 
-          if [ "$EVENT_NAME" = "push" ]; then
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
             TAG="$REF_NAME"
           elif [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
@@ -107,6 +112,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -153,15 +160,25 @@ jobs:
             release/*.blockmap
 
   # ---------------------------------------------------------------------------
-  # 3. Publish a GitHub Release with the version tag and all assets
+  # 3. Publish or update the GitHub Release with the version tag and assets.
+  #    Runs only for the canonical repository (not forks), uses the default
+  #    GITHUB_TOKEN with minimal permissions, and only publishes project builds.
   # ---------------------------------------------------------------------------
   release:
     name: Publish GitHub Release
     needs: [prepare, build]
+    if: github.repository == 'MurShidM01/DownTube-YouTube-Playlist-Downloader-ElectronJs'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -188,14 +205,42 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
           REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short "$TARGET_SHA")"
+
+          # Latest version tag reachable from this commit, excluding the current tag.
+          PREV_TAG="$(git tag --merged "$TARGET_SHA" --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)"
+
+          CHANGES_FILE="$(mktemp)"
+          if [ -n "$PREV_TAG" ]; then
+            git log --no-merges --max-count=50 --pretty=format:'- %s (`%h`)' "${PREV_TAG}..${TARGET_SHA}" > "$CHANGES_FILE" || true
+          else
+            git log --no-merges --max-count=50 --pretty=format:'- %s (`%h`)' "$TARGET_SHA" > "$CHANGES_FILE" || true
+          fi
+
           {
             echo "## DownTube ${TAG}"
             echo ""
-            echo "Desktop YouTube video & playlist downloader — version ${VERSION}."
+            echo "> Desktop YouTube video & playlist downloader for Windows and Linux — built from commit \`${SHORT_SHA}\`."
             echo ""
+            echo "### ✨ What's Changed"
+            echo ""
+            if [ -s "$CHANGES_FILE" ]; then
+              cat "$CHANGES_FILE"
+              echo ""
+              echo ""
+            else
+              echo "- Maintenance build for ${TAG}."
+              echo ""
+            fi
+            if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ]; then
+              echo "**Full Changelog:** ${SERVER_URL}/${REPO}/compare/${PREV_TAG}...${TAG}"
+              echo ""
+            fi
             echo "### 📦 Downloads"
             echo ""
             echo "| Platform | Asset | Description |"
@@ -211,21 +256,41 @@ jobs:
               echo "| ${platform} | \`${name}\` | ${desc} |"
             done < <(find artifacts -maxdepth 1 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \) | sort)
             echo ""
+            echo "### 🚀 Installation"
+            echo ""
+            echo "**Windows (x64)**"
+            echo ""
+            echo "1. Download and run the NSIS installer (\`.exe\`)."
+            echo "2. Launch DownTube — first-run setup automatically downloads yt-dlp, FFmpeg, and aria2c."
+            echo ""
+            echo "**Linux (x64)**"
+            echo ""
+            echo "- **AppImage:** \`chmod +x DownTube-*.AppImage && ./DownTube-*.AppImage\`"
+            echo "- **Debian / Ubuntu:** \`sudo apt install ./DownTube-*.deb\`"
+            echo "- Install \`aria2c\` with your package manager to enable the aria2c engine (optional)."
+            echo ""
             echo "### ✅ Verification"
             echo ""
-            echo "SHA-256 checksums for every asset are attached as \`SHA256SUMS.txt\`."
+            echo "SHA-256 checksums for every asset are attached in \`SHA256SUMS.txt\`."
             echo ""
-            echo "### 📝 Notes"
+            echo "### 📋 Requirements"
             echo ""
-            echo "- On first launch, yt-dlp and FFmpeg are downloaded automatically — keep an internet connection available."
-            echo "- Windows builds are unsigned, so SmartScreen may show a warning (More info → Run anyway)."
-            echo "- Linux AppImage: \`chmod +x DownTube-*.AppImage && ./DownTube-*.AppImage\`."
-            echo "- Linux DEB: \`sudo apt install ./DownTube-*.deb\`."
-            echo "- Documentation: https://github.com/${REPO}#readme"
+            echo "- Windows 10 or later (64-bit) or a modern 64-bit Linux desktop"
+            echo "- Internet connection on first launch to download yt-dlp and FFmpeg"
+            echo ""
+            echo "### 🔗 Links"
+            echo ""
+            echo "- [README](${SERVER_URL}/${REPO}#readme)"
+            echo "- [Installation Guide](${SERVER_URL}/${REPO}/blob/main/INSTALLATION.md)"
+            echo "- [Report an Issue](${SERVER_URL}/${REPO}/issues)"
+            echo ""
+            echo "---"
+            echo ""
+            echo "*This release was built and published automatically by GitHub Actions.*"
           } > release-notes.md
           cat release-notes.md
 
-      - name: Publish GitHub Release
+      - name: Publish or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -240,10 +305,11 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists — updating it."
+            echo "Release ${TAG} already exists — updating notes and assets."
             gh release edit "$TAG" --title "DownTube ${TAG}" --notes-file release-notes.md "${ARGS[@]}"
             gh release upload "$TAG" artifacts/* --clobber
           else
+            echo "Creating release ${TAG}."
             gh release create "$TAG" artifacts/* \
               --title "DownTube ${TAG}" \
               --notes-file release-notes.md \
@@ -251,5 +317,10 @@ jobs:
               "${ARGS[@]}"
           fi
 
-          echo "Release URL:" >> "$GITHUB_STEP_SUMMARY"
-          gh release view "$TAG" --json url -q .url >> "$GITHUB_STEP_SUMMARY"
+          RELEASE_URL="$(gh release view "$TAG" --json url -q .url)"
+          {
+            echo "### Release Published"
+            echo ""
+            echo "- **Tag:** \`${TAG}\`"
+            echo "- **Release:** ${RELEASE_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
